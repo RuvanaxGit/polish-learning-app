@@ -1,0 +1,1639 @@
+{
+  "id": "d023354f-f490-4e21-9c0f-66371c9cbdbd",
+  "prevId": "13d1f080-9737-4230-b142-ab34fac8bbb0",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.account": {
+      "name": "account",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_token": {
+          "name": "access_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_token": {
+          "name": "id_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access_token_expires_at": {
+          "name": "access_token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token_expires_at": {
+          "name": "refresh_token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password": {
+          "name": "password",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "account_user_id_idx": {
+          "name": "account_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "account_user_id_user_id_fk": {
+          "name": "account_user_id_user_id_fk",
+          "tableFrom": "account",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "account_provider_account_unique": {
+          "name": "account_provider_account_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "provider_id",
+            "account_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.session": {
+      "name": "session",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "session_user_id_idx": {
+          "name": "session_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "session_user_id_user_id_fk": {
+          "name": "session_user_id_user_id_fk",
+          "tableFrom": "session",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "session_token_unique": {
+          "name": "session_token_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user": {
+      "name": "user",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email_verified": {
+          "name": "email_verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "user_email_unique": {
+          "name": "user_email_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.verification": {
+      "name": "verification",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "identifier": {
+          "name": "identifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "verification_identifier_idx": {
+          "name": "verification_identifier_idx",
+          "columns": [
+            {
+              "expression": "identifier",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.allowed_emails": {
+      "name": "allowed_emails",
+      "schema": "",
+      "columns": {
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "allowed_emails_email_normalized": {
+          "name": "allowed_emails_email_normalized",
+          "value": "\"allowed_emails\".\"email\" = lower(btrim(\"allowed_emails\".\"email\")) AND length(\"allowed_emails\".\"email\") BETWEEN 3 AND 254"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.user_settings": {
+      "name": "user_settings",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ui_locale": {
+          "name": "ui_locale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'en'"
+        },
+        "translation_language": {
+          "name": "translation_language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ru'"
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "daily_new_limit": {
+          "name": "daily_new_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 20
+        },
+        "desired_retention": {
+          "name": "desired_retention",
+          "type": "numeric(3, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0.9
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "user_settings_user_id_user_id_fk": {
+          "name": "user_settings_user_id_user_id_fk",
+          "tableFrom": "user_settings",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "user_settings_ui_locale": {
+          "name": "user_settings_ui_locale",
+          "value": "\"user_settings\".\"ui_locale\" IN ('en')"
+        },
+        "user_settings_translation_language": {
+          "name": "user_settings_translation_language",
+          "value": "\"user_settings\".\"translation_language\" IN ('ru', 'en', 'uk')"
+        },
+        "user_settings_timezone": {
+          "name": "user_settings_timezone",
+          "value": "\"user_settings\".\"timezone\" IS NULL OR length(\"user_settings\".\"timezone\") BETWEEN 1 AND 64"
+        },
+        "user_settings_daily_new_limit": {
+          "name": "user_settings_daily_new_limit",
+          "value": "\"user_settings\".\"daily_new_limit\" BETWEEN 0 AND 200"
+        },
+        "user_settings_desired_retention": {
+          "name": "user_settings_desired_retention",
+          "value": "\"user_settings\".\"desired_retention\" BETWEEN 0.70 AND 0.97"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.content_reports": {
+      "name": "content_reports",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_type": {
+          "name": "target_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_id": {
+          "name": "target_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "content_reports_open_unique": {
+          "name": "content_reports_open_unique",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "target_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "target_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "status = 'open'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "content_reports_status_created_idx": {
+          "name": "content_reports_status_created_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "content_reports_user_id_user_id_fk": {
+          "name": "content_reports_user_id_user_id_fk",
+          "tableFrom": "content_reports",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "content_reports_target_type": {
+          "name": "content_reports_target_type",
+          "value": "\"content_reports\".\"target_type\" IN ('lexeme', 'word_form', 'translation', 'details')"
+        },
+        "content_reports_target_id": {
+          "name": "content_reports_target_id",
+          "value": "length(\"content_reports\".\"target_id\") BETWEEN 1 AND 200"
+        },
+        "content_reports_reason": {
+          "name": "content_reports_reason",
+          "value": "\"content_reports\".\"reason\" IS NULL OR char_length(\"content_reports\".\"reason\") <= 500"
+        },
+        "content_reports_status": {
+          "name": "content_reports_status",
+          "value": "\"content_reports\".\"status\" IN ('open', 'resolved', 'dismissed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.lexeme_translations": {
+      "name": "lexeme_translations",
+      "schema": "",
+      "columns": {
+        "lexeme_id": {
+          "name": "lexeme_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "short_translation": {
+          "name": "short_translation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_version": {
+          "name": "source_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "invalidated_at": {
+          "name": "invalidated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "llm_cache_id": {
+          "name": "llm_cache_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "lexeme_translations_lexeme_id_lexemes_id_fk": {
+          "name": "lexeme_translations_lexeme_id_lexemes_id_fk",
+          "tableFrom": "lexeme_translations",
+          "tableTo": "lexemes",
+          "columnsFrom": [
+            "lexeme_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "lexeme_translations_llm_cache_id_llm_cache_id_fk": {
+          "name": "lexeme_translations_llm_cache_id_llm_cache_id_fk",
+          "tableFrom": "lexeme_translations",
+          "tableTo": "llm_cache",
+          "columnsFrom": [
+            "llm_cache_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "lexeme_translations_pk": {
+          "name": "lexeme_translations_pk",
+          "columns": [
+            "lexeme_id",
+            "language"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "lexeme_translations_language": {
+          "name": "lexeme_translations_language",
+          "value": "\"lexeme_translations\".\"language\" IN ('ru', 'en', 'uk')"
+        },
+        "lexeme_translations_text": {
+          "name": "lexeme_translations_text",
+          "value": "char_length(\"lexeme_translations\".\"short_translation\") BETWEEN 1 AND 300"
+        },
+        "lexeme_translations_source": {
+          "name": "lexeme_translations_source",
+          "value": "\"lexeme_translations\".\"source\" IN ('llm', 'dictionary', 'user')"
+        },
+        "lexeme_translations_source_version": {
+          "name": "lexeme_translations_source_version",
+          "value": "length(\"lexeme_translations\".\"source_version\") BETWEEN 1 AND 100"
+        },
+        "lexeme_translations_revision": {
+          "name": "lexeme_translations_revision",
+          "value": "\"lexeme_translations\".\"revision\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.lexemes": {
+      "name": "lexemes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "lemma": {
+          "name": "lemma",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lemma_key": {
+          "name": "lemma_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pos": {
+          "name": "pos",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "discriminator": {
+          "name": "discriminator",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_version": {
+          "name": "source_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "lexemes_identity_unique": {
+          "name": "lexemes_identity_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "lemma_key",
+            "pos",
+            "discriminator"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "lexemes_lemma": {
+          "name": "lexemes_lemma",
+          "value": "char_length(\"lexemes\".\"lemma\") BETWEEN 1 AND 100"
+        },
+        "lexemes_lemma_key": {
+          "name": "lexemes_lemma_key",
+          "value": "\"lexemes\".\"lemma_key\" <> '' AND \"lexemes\".\"lemma_key\" IS NFC NORMALIZED AND \"lexemes\".\"lemma_key\" = lower(\"lexemes\".\"lemma_key\") AND \"lexemes\".\"lemma_key\" = btrim(\"lexemes\".\"lemma_key\") AND \"lexemes\".\"lemma_key\" !~ '\\s\\s' AND char_length(\"lexemes\".\"lemma_key\") <= 100"
+        },
+        "lexemes_pos": {
+          "name": "lexemes_pos",
+          "value": "\"lexemes\".\"pos\" IN ('noun', 'verb', 'adj', 'adv', 'pron', 'num', 'prep', 'conj', 'part', 'interj', 'phrase')"
+        },
+        "lexemes_pos_discriminator": {
+          "name": "lexemes_pos_discriminator",
+          "value": "(\"lexemes\".\"pos\" = 'noun' AND \"lexemes\".\"discriminator\" IN ('m1', 'm2', 'm3', 'f', 'n', 'pt')) OR (\"lexemes\".\"pos\" = 'verb' AND \"lexemes\".\"discriminator\" IN ('impf', 'pf', 'biasp')) OR (\"lexemes\".\"pos\" NOT IN ('noun', 'verb') AND \"lexemes\".\"discriminator\" = '')"
+        },
+        "lexemes_source": {
+          "name": "lexemes_source",
+          "value": "\"lexemes\".\"source\" IN ('llm', 'dictionary', 'user')"
+        },
+        "lexemes_source_version": {
+          "name": "lexemes_source_version",
+          "value": "length(\"lexemes\".\"source_version\") BETWEEN 1 AND 100"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.morph_lookup_results": {
+      "name": "morph_lookup_results",
+      "schema": "",
+      "columns": {
+        "morph_lookup_id": {
+          "name": "morph_lookup_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rank": {
+          "name": "rank",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "word_form_id": {
+          "name": "word_form_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "morph_lookup_results_word_form_idx": {
+          "name": "morph_lookup_results_word_form_idx",
+          "columns": [
+            {
+              "expression": "word_form_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "morph_lookup_results_morph_lookup_id_morph_lookups_id_fk": {
+          "name": "morph_lookup_results_morph_lookup_id_morph_lookups_id_fk",
+          "tableFrom": "morph_lookup_results",
+          "tableTo": "morph_lookups",
+          "columnsFrom": [
+            "morph_lookup_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "morph_lookup_results_word_form_id_word_forms_id_fk": {
+          "name": "morph_lookup_results_word_form_id_word_forms_id_fk",
+          "tableFrom": "morph_lookup_results",
+          "tableTo": "word_forms",
+          "columnsFrom": [
+            "word_form_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "morph_lookup_results_pk": {
+          "name": "morph_lookup_results_pk",
+          "columns": [
+            "morph_lookup_id",
+            "rank"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "morph_lookup_results_word_form_unique": {
+          "name": "morph_lookup_results_word_form_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "morph_lookup_id",
+            "word_form_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "morph_lookup_results_rank": {
+          "name": "morph_lookup_results_rank",
+          "value": "\"morph_lookup_results\".\"rank\" BETWEEN 0 AND 15"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.morph_lookups": {
+      "name": "morph_lookups",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "form_key": {
+          "name": "form_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_version": {
+          "name": "provider_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_polish": {
+          "name": "is_polish",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "suggestion": {
+          "name": "suggestion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "invalidated_at": {
+          "name": "invalidated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "llm_cache_id": {
+          "name": "llm_cache_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "morph_lookups_llm_cache_id_llm_cache_id_fk": {
+          "name": "morph_lookups_llm_cache_id_llm_cache_id_fk",
+          "tableFrom": "morph_lookups",
+          "tableTo": "llm_cache",
+          "columnsFrom": [
+            "llm_cache_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "morph_lookups_identity_unique": {
+          "name": "morph_lookups_identity_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "form_key",
+            "provider",
+            "provider_version"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "morph_lookups_form_key": {
+          "name": "morph_lookups_form_key",
+          "value": "\"morph_lookups\".\"form_key\" <> '' AND \"morph_lookups\".\"form_key\" IS NFC NORMALIZED AND \"morph_lookups\".\"form_key\" = lower(\"morph_lookups\".\"form_key\") AND \"morph_lookups\".\"form_key\" = btrim(\"morph_lookups\".\"form_key\") AND \"morph_lookups\".\"form_key\" !~ '\\s\\s' AND char_length(\"morph_lookups\".\"form_key\") <= 100"
+        },
+        "morph_lookups_provider": {
+          "name": "morph_lookups_provider",
+          "value": "length(\"morph_lookups\".\"provider\") BETWEEN 1 AND 50"
+        },
+        "morph_lookups_provider_version": {
+          "name": "morph_lookups_provider_version",
+          "value": "length(\"morph_lookups\".\"provider_version\") BETWEEN 1 AND 100"
+        },
+        "morph_lookups_suggestion": {
+          "name": "morph_lookups_suggestion",
+          "value": "\"morph_lookups\".\"suggestion\" IS NULL OR char_length(\"morph_lookups\".\"suggestion\") BETWEEN 1 AND 100"
+        },
+        "morph_lookups_revision": {
+          "name": "morph_lookups_revision",
+          "value": "\"morph_lookups\".\"revision\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.word_forms": {
+      "name": "word_forms",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "lexeme_id": {
+          "name": "lexeme_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form": {
+          "name": "form",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form_key": {
+          "name": "form_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tags": {
+          "name": "tags",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tag_key": {
+          "name": "tag_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_version": {
+          "name": "source_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "word_forms_form_key_idx": {
+          "name": "word_forms_form_key_idx",
+          "columns": [
+            {
+              "expression": "form_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "word_forms_lexeme_id_lexemes_id_fk": {
+          "name": "word_forms_lexeme_id_lexemes_id_fk",
+          "tableFrom": "word_forms",
+          "tableTo": "lexemes",
+          "columnsFrom": [
+            "lexeme_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "word_forms_identity_unique": {
+          "name": "word_forms_identity_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "lexeme_id",
+            "form_key",
+            "tag_key"
+          ]
+        },
+        "word_forms_id_lexeme_unique": {
+          "name": "word_forms_id_lexeme_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "lexeme_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "word_forms_form": {
+          "name": "word_forms_form",
+          "value": "char_length(\"word_forms\".\"form\") BETWEEN 1 AND 100"
+        },
+        "word_forms_form_key": {
+          "name": "word_forms_form_key",
+          "value": "\"word_forms\".\"form_key\" <> '' AND \"word_forms\".\"form_key\" IS NFC NORMALIZED AND \"word_forms\".\"form_key\" = lower(\"word_forms\".\"form_key\") AND \"word_forms\".\"form_key\" = btrim(\"word_forms\".\"form_key\") AND \"word_forms\".\"form_key\" !~ '\\s\\s' AND char_length(\"word_forms\".\"form_key\") <= 100"
+        },
+        "word_forms_tags_object": {
+          "name": "word_forms_tags_object",
+          "value": "jsonb_typeof(\"word_forms\".\"tags\") = 'object'"
+        },
+        "word_forms_tag_key": {
+          "name": "word_forms_tag_key",
+          "value": "\"word_forms\".\"tag_key\" ~ '^((verbForm|case|number|gender|person|tense|mood|degree)=[a-z0-9]+(\\|(verbForm|case|number|gender|person|tense|mood|degree)=[a-z0-9]+)*)?$'"
+        },
+        "word_forms_source": {
+          "name": "word_forms_source",
+          "value": "\"word_forms\".\"source\" IN ('llm', 'dictionary', 'user')"
+        },
+        "word_forms_source_version": {
+          "name": "word_forms_source_version",
+          "value": "length(\"word_forms\".\"source_version\") BETWEEN 1 AND 100"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.llm_cache": {
+      "name": "llm_cache",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "cache_key": {
+          "name": "cache_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "feature": {
+          "name": "feature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prompt_version": {
+          "name": "prompt_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_language": {
+          "name": "target_language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "input": {
+          "name": "input",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "output": {
+          "name": "output",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_negative": {
+          "name": "is_negative",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "invalidated_at": {
+          "name": "invalidated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "llm_cache_active_key_unique": {
+          "name": "llm_cache_active_key_unique",
+          "columns": [
+            {
+              "expression": "cache_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "invalidated_at IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "llm_cache_key_sha256": {
+          "name": "llm_cache_key_sha256",
+          "value": "\"llm_cache\".\"cache_key\" ~ '^[0-9a-f]{64}$'"
+        },
+        "llm_cache_feature": {
+          "name": "llm_cache_feature",
+          "value": "\"llm_cache\".\"feature\" IN ('lookup', 'short_translation', 'details')"
+        },
+        "llm_cache_target_language": {
+          "name": "llm_cache_target_language",
+          "value": "\"llm_cache\".\"target_language\" IS NULL OR \"llm_cache\".\"target_language\" IN ('ru', 'en', 'uk')"
+        },
+        "llm_cache_prompt_version": {
+          "name": "llm_cache_prompt_version",
+          "value": "length(\"llm_cache\".\"prompt_version\") BETWEEN 1 AND 100"
+        },
+        "llm_cache_model": {
+          "name": "llm_cache_model",
+          "value": "length(\"llm_cache\".\"model\") BETWEEN 1 AND 100"
+        },
+        "llm_cache_invalidated_after_created": {
+          "name": "llm_cache_invalidated_after_created",
+          "value": "\"llm_cache\".\"invalidated_at\" IS NULL OR \"llm_cache\".\"invalidated_at\" >= \"llm_cache\".\"created_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.llm_usage": {
+      "name": "llm_usage",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "feature": {
+          "name": "feature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quota_bucket": {
+          "name": "quota_bucket",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prompt_version": {
+          "name": "prompt_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cache_key": {
+          "name": "cache_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "estimated_tokens": {
+          "name": "estimated_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "estimated_cost_micro_usd": {
+          "name": "estimated_cost_micro_usd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charged_tokens": {
+          "name": "charged_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "charged_cost_micro_usd": {
+          "name": "charged_cost_micro_usd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "cached_input_tokens": {
+          "name": "cached_input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "latency_ms": {
+          "name": "latency_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "llm_usage_user_created_idx": {
+          "name": "llm_usage_user_created_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "llm_usage_created_idx": {
+          "name": "llm_usage_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "llm_usage_reserved_created_idx": {
+          "name": "llm_usage_reserved_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "status = 'reserved'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "llm_usage_user_id_user_id_fk": {
+          "name": "llm_usage_user_id_user_id_fk",
+          "tableFrom": "llm_usage",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "llm_usage_feature": {
+          "name": "llm_usage_feature",
+          "value": "\"llm_usage\".\"feature\" IN ('lookup', 'short_translation', 'details')"
+        },
+        "llm_usage_quota_bucket": {
+          "name": "llm_usage_quota_bucket",
+          "value": "\"llm_usage\".\"quota_bucket\" IN ('lookup', 'details')"
+        },
+        "llm_usage_status": {
+          "name": "llm_usage_status",
+          "value": "\"llm_usage\".\"status\" IN ('reserved', 'succeeded', 'failed', 'cache_hit', 'deduplicated', 'refused_quota', 'refused_budget', 'refused_disabled', 'abandoned')"
+        },
+        "llm_usage_model": {
+          "name": "llm_usage_model",
+          "value": "length(\"llm_usage\".\"model\") BETWEEN 1 AND 100"
+        },
+        "llm_usage_prompt_version": {
+          "name": "llm_usage_prompt_version",
+          "value": "length(\"llm_usage\".\"prompt_version\") BETWEEN 1 AND 100"
+        },
+        "llm_usage_cache_key_sha256": {
+          "name": "llm_usage_cache_key_sha256",
+          "value": "\"llm_usage\".\"cache_key\" IS NULL OR \"llm_usage\".\"cache_key\" ~ '^[0-9a-f]{64}$'"
+        },
+        "llm_usage_non_negative": {
+          "name": "llm_usage_non_negative",
+          "value": "\"llm_usage\".\"estimated_tokens\" >= 0 AND \"llm_usage\".\"estimated_cost_micro_usd\" >= 0 AND \"llm_usage\".\"charged_tokens\" >= 0 AND \"llm_usage\".\"charged_cost_micro_usd\" >= 0 AND \"llm_usage\".\"input_tokens\" >= 0 AND \"llm_usage\".\"cached_input_tokens\" >= 0 AND \"llm_usage\".\"output_tokens\" >= 0 AND (\"llm_usage\".\"latency_ms\" IS NULL OR \"llm_usage\".\"latency_ms\" >= 0)"
+        },
+        "llm_usage_cached_within_input": {
+          "name": "llm_usage_cached_within_input",
+          "value": "\"llm_usage\".\"cached_input_tokens\" <= \"llm_usage\".\"input_tokens\""
+        },
+        "llm_usage_unsettled_charged_estimate": {
+          "name": "llm_usage_unsettled_charged_estimate",
+          "value": "\"llm_usage\".\"status\" NOT IN ('reserved', 'abandoned') OR (\"llm_usage\".\"charged_tokens\" = \"llm_usage\".\"estimated_tokens\" AND \"llm_usage\".\"charged_cost_micro_usd\" = \"llm_usage\".\"estimated_cost_micro_usd\")"
+        },
+        "llm_usage_uncounted_zero": {
+          "name": "llm_usage_uncounted_zero",
+          "value": "\"llm_usage\".\"status\" NOT IN ('cache_hit', 'deduplicated', 'refused_quota', 'refused_budget', 'refused_disabled') OR (\"llm_usage\".\"charged_tokens\" = 0 AND \"llm_usage\".\"charged_cost_micro_usd\" = 0)"
+        },
+        "llm_usage_finished": {
+          "name": "llm_usage_finished",
+          "value": "(\"llm_usage\".\"status\" = 'reserved') = (\"llm_usage\".\"finished_at\" IS NULL)"
+        },
+        "llm_usage_finished_after_created": {
+          "name": "llm_usage_finished_after_created",
+          "value": "\"llm_usage\".\"finished_at\" IS NULL OR \"llm_usage\".\"finished_at\" >= \"llm_usage\".\"created_at\""
+        },
+        "llm_usage_error_code": {
+          "name": "llm_usage_error_code",
+          "value": "\"llm_usage\".\"error_code\" IS NULL OR length(\"llm_usage\".\"error_code\") BETWEEN 1 AND 100"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -5,7 +5,7 @@ Last updated: 2026-11-10
 
 Related documents: [PRD.md](PRD.md), [DECISIONS.md](DECISIONS.md), [../AGENTS.md](../AGENTS.md), [../README.md](../README.md)
 
-This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). The gateway, dictionary module, and database tables are not built yet. Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
+This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). Step 3.3 (2026-11-20): the `Clock` port (`server/core/shared/clock.ts`, fixed clock in `tests/support/fixed-clock.ts`), canonical JSON for cache keys (`server/core/shared/canonical-json.ts`), and the LLM errors with their 429/503/502 mappings. Step 3.4 (2026-11-20): migration `0002_dictionary_llm` with the dictionary and LLM tables (sections 7.3 and 7.6); no code reads or writes them yet. The gateway and the dictionary module are not built yet. Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
 
 ---
 
@@ -239,6 +239,8 @@ All endpoints are JSON, under `/api`, and require an authenticated session excep
 
 Lookup, details, and translation preview use `POST` even though they read, because a cache miss consumes quota and calls a paid API. Not exposing them as `GET` keeps them out of prefetching, link previews, and CSRF-by-image.
 
+Error responses share one body, `{ error: { code, message, issues?, resetsAt? } }` (`shared/contracts/errors.ts`), produced only by `server/utils/api-error-mapping.ts`. Implemented mappings: validation `400 validation_failed` (with `issues`), `404 not_found`, other domain errors `400`, `429 quota_exceeded` (`QuotaExceededError`; `resetsAt` = ISO 8601 UTC start of the next quota day, included only when known), `503 llm_unavailable` (`LlmUnavailableError`: kill switch or global budget, one generic message for both), `502 llm_failed` (`LlmFailedError`: provider failure or unusable output), and `500 internal_error` for anything unexpected. LLM errors use fixed client messages: internal reasons, provider messages, and stack traces never reach the client.
+
 ---
 
 ## 6. Request flows
@@ -432,6 +434,8 @@ user_settings
 
 Dictionary knowledge is not personal, so it is stored once and reused by everyone. This is the main reason caching pays off with few users.
 
+**Implemented in migration `0002_dictionary_llm`** (Phase 3 step 3.4; Drizzle schema `server/core/db/schema/dictionary.ts`). The listing below is the implemented shape. Every column of a unique constraint is `NOT NULL`, so NULL can never bypass uniqueness (in particular `discriminator` is `''`, never NULL); an integration test asserts this for all new tables.
+
 #### Lexeme identity rules
 
 A lexeme is identified by **`(lemma_key, pos, discriminator)`**:
@@ -454,7 +458,7 @@ Consequences:
 lexemes
   id             uuid PK
   lemma          text            -- as displayed, e.g. 'pies', 'Kraków'
-  lemma_key      text            -- CHECK (lemma_key <> '' AND lemma_key IS NFC NORMALIZED AND lemma_key = lower(lemma_key))
+  lemma_key      text            -- CHECK: <> '', IS NFC NORMALIZED, = lower(), = btrim(), no double whitespace, <= 100 chars
   pos            text            -- CHECK in (...)
   discriminator  text NOT NULL DEFAULT ''   -- CHECK in ('', 'm1','m2','m3','f','n','pt','impf','pf','biasp')
   source         text            -- 'llm' | 'dictionary' | 'user'
@@ -470,8 +474,9 @@ word_forms
   lexeme_id      uuid FK -> lexemes ON DELETE CASCADE
   form           text
   form_key       text            -- same CHECKs as lemma_key
-  tags           jsonb           -- { case, number, gender, person, tense, mood, degree, ... } validated by Zod on write and read
-  tag_key        text            -- canonical string built by one function, fixed category order, e.g. 'case=gen|number=sg'
+  tags           jsonb           -- GrammaticalTags, validated by Zod on write and read; CHECK jsonb_typeof = 'object'
+  tag_key        text            -- buildTagKey(tags) in the canonical convention (D-41), e.g. 'case=gen|number=sg'; '' = no tags;
+                                 -- CHECK on the shape (known categories, '|' separated); order and values come from code
   source, source_version, created_at
   UNIQUE (lexeme_id, form_key, tag_key)
   UNIQUE (id, lexeme_id)         -- target of the composite FK from vocabulary_items
@@ -484,8 +489,11 @@ morph_lookups                    -- "this input was fully analyzed by provider X
   provider_version text
   is_polish        boolean
   suggestion       text null     -- e.g. 'żółw' for 'zolw'
-  created_at
-  UNIQUE (form_key, provider, provider_version)
+  revision         int default 0 -- incremented on invalidation; part of the lookup cache input (plan R2-3)
+  invalidated_at   timestamptz null  -- tombstone: the row is treated as missing until re-projected
+  llm_cache_id     uuid null FK -> llm_cache ON DELETE SET NULL   -- source of the projection
+  created_at, updated_at
+  UNIQUE (form_key, provider, provider_version)   -- full, not partial: invalidation never creates a second row
 
 morph_lookup_results             -- ranked analyses, with real FKs (no uuid[] arrays)
   morph_lookup_id  uuid FK -> morph_lookups ON DELETE CASCADE
@@ -493,12 +501,18 @@ morph_lookup_results             -- ranked analyses, with real FKs (no uuid[] ar
   word_form_id     uuid FK -> word_forms ON DELETE CASCADE
   PRIMARY KEY (morph_lookup_id, rank)
   UNIQUE (morph_lookup_id, word_form_id)
+  CHECK (rank BETWEEN 0 AND 15)
+  INDEX (word_form_id)
 
 lexeme_translations              -- shared short translations; never read by cards
   lexeme_id      uuid FK -> lexemes ON DELETE CASCADE
   language       text CHECK in ('ru','en','uk')
-  short_translation text
-  source, source_version, created_at
+  short_translation text          -- CHECK length 1..300
+  source, source_version
+  revision       int default 0    -- incremented on invalidation (plan R2-3)
+  invalidated_at timestamptz null -- tombstone
+  llm_cache_id   uuid null FK -> llm_cache ON DELETE SET NULL
+  created_at, updated_at
   PRIMARY KEY (lexeme_id, language)
 
 content_reports
@@ -509,7 +523,18 @@ content_reports
   reason         text            -- max 500 chars
   status         text default 'open'  CHECK in ('open','resolved','dismissed')
   created_at
+  user_id ON DELETE CASCADE
+  UNIQUE (user_id, target_type, target_id) WHERE status = 'open'
+  INDEX (status, created_at)
 ```
+
+**Revision and invalidation lifecycle** (plan R2-3):
+
+| Table | Uniqueness | Invalidation | History kept? | Replacement |
+| --- | --- | --- | --- | --- |
+| `llm_cache` | partial: `UNIQUE (cache_key) WHERE invalidated_at IS NULL` | set `invalidated_at` | **yes**: invalidated rows stay | a new active row with the same key can be inserted; at most one active row per key |
+| `morph_lookups` | full `UNIQUE (form_key, provider, provider_version)` | tombstone on the same row: `invalidated_at`, `revision + 1` | no (old results are replaced; `revision` counts invalidations) | conditional `UPDATE … WHERE invalidated_at IS NOT NULL AND revision = $r` on the same row, then the results are replaced; wins once |
+| `lexeme_translations` | `PRIMARY KEY (lexeme_id, language)` | tombstone on the same row: `invalidated_at`, `revision + 1` | no (the source `llm_cache` rows remain) | lookup projections insert only if absent (no revival); a fresh `short_translation` replaces the tombstone with `ON CONFLICT … DO UPDATE … WHERE invalidated_at IS NOT NULL AND revision = excluded.revision`; wins once |
 
 The tag vocabulary in `tags` mirrors the categories of the NKJP/SGJP tagset (case, number, gender with masculine sub-genders, person, aspect, etc.) using readable names. The LLM output schema uses the same Zod enums, so a future dictionary provider maps onto the same structure. `normalize()` and the `tag_key` builder are each a single function with unit tests. An integration test verifies that PostgreSQL `lower()` and `IS NFC NORMALIZED` agree with `normalize()` for Polish letters (`ĄĆĘŁŃÓŚŹŻ`) under the database's collation.
 
@@ -589,11 +614,13 @@ The review log keeps enough detail to (a) compute statistics, (b) run the FSRS o
 
 ### 7.6 LLM
 
+**Implemented in migration `0002_dictionary_llm`** (Phase 3 step 3.4; Drizzle schema `server/core/db/schema/llm.ts`).
+
 ```text
 llm_cache
   id               uuid PK
-  cache_key        text           -- sha256(feature|promptVersion|model|targetLanguage|canonicalJSON(input))
-  feature          text           -- 'lookup' | 'short_translation' | 'details'
+  cache_key        text           -- sha256(feature|promptVersion|model|targetLanguage|canonicalJSON(input)); CHECK 64 lowercase hex
+  feature          text           -- CHECK in ('lookup','short_translation','details')
   prompt_version   text
   model            text
   target_language  text null
@@ -606,25 +633,32 @@ llm_cache
 
 llm_usage
   id                  uuid PK
-  user_id             uuid null FK   -- null for operator/system jobs
-  feature             text
+  user_id             uuid null FK -> user ON DELETE SET NULL   -- null for system jobs; usage history survives account deletion
+  feature             text CHECK in ('lookup','short_translation','details')
   quota_bucket        text CHECK in ('lookup','details')
   model               text
-  cache_key           text null
+  prompt_version      text
+  cache_key           text null      -- not a FK: refused and failed attempts have no cache row
   status              text CHECK in ('reserved','succeeded','failed','cache_hit','deduplicated',
                                      'refused_quota','refused_budget','refused_disabled','abandoned')
-  estimated_tokens    int default 0     -- worst case reserved before the call
-  estimated_cost_micro_usd bigint default 0
-  input_tokens        int default 0
+  estimated_tokens    int            -- worst case at reservation; never changes
+  estimated_cost_micro_usd bigint
+  charged_tokens      int            -- what counts (plan P-3): starts at the estimate, overwritten at settlement
+  charged_cost_micro_usd bigint
+  input_tokens        int default 0  -- provider-reported; 0 if unknown
   cached_input_tokens int default 0
-  output_tokens       int default 0     -- includes reasoning tokens
-  cost_micro_usd      bigint default 0  -- actual (from provider usage) or the estimate if unknown
+  output_tokens       int default 0  -- includes reasoning tokens
   latency_ms          int null
   error_code          text null
-  created_at, finished_at
+  created_at          timestamptz    -- accounting time, written from the Clock (no database default)
+  finished_at         timestamptz null
   INDEX (user_id, created_at)
   INDEX (created_at)
-  INDEX (status, created_at) WHERE status = 'reserved'
+  INDEX (created_at) WHERE status = 'reserved'
+  CHECK all counts >= 0; cached_input_tokens <= input_tokens
+  CHECK status IN ('reserved','abandoned') => charged_* = estimated_*
+  CHECK status IN ('cache_hit','deduplicated','refused_quota','refused_budget','refused_disabled') => charged_* = 0
+  CHECK (status = 'reserved') = (finished_at IS NULL); finished_at >= created_at
 ```
 
 `llm_cache` has no `user_id`, on purpose: cached content is shared. `llm_usage` records who caused each request attempt.
@@ -792,7 +826,7 @@ The actual hard cap must be configured at the provider: a dedicated OpenAI proje
 | `abandoned` (swept stale reservation) | 1 | estimate |
 | `cache_hit`, `deduplicated`, `refused_quota`, `refused_budget`, `refused_disabled` | 0 | 0 |
 
-  Settlement writes the counted cost into `cost_micro_usd` (actual, the estimate, or 0 as in the table), so cost queries sum `estimated_cost_micro_usd` for `reserved`/`abandoned` rows and `cost_micro_usd` for the rest. Token sums work the same way, with `estimated_tokens` used for unsettled rows and for `failed` rows without reported usage. This logic lives in one repository query with integration tests, not in several places.
+  `charged_tokens` / `charged_cost_micro_usd` hold what counts (plan P-3): a reservation inserts them equal to the estimate, and settlement overwrites them (actual, the estimate, or 0 as in the table). Quota and budget queries therefore simply sum the `charged_*` columns. Database CHECKs enforce the table: `reserved` and `abandoned` rows are charged exactly the estimate, and the five uncounted statuses are charged 0. This logic lives in one repository query with integration tests, not in several places.
 - **Windows.** Per-user limits and the global daily budget use `[today 00:00 UTC, tomorrow 00:00 UTC)`. The monthly budget uses the UTC calendar month. Rows with `user_id IS NULL` (system jobs) count toward global budgets only.
 - **Overshoot.** Because in-flight requests are counted at their worst-case estimate, the limits are only exceeded when the actual cost is above the estimate (an outdated price table or a bad input-size estimate) or for the reasons listed above. The actual cost is always recorded, even when it is above the estimate.
 
@@ -1034,4 +1068,4 @@ These will be kept as reviewed, parameterized SQL in `docs/operations.sql` once 
 | Delete an account | Delete the `user` row. Cascades remove sessions, accounts, settings, vocabulary, cards, logs, and reports. `llm_usage.user_id` is set to null. |
 | Invalidate bad AI content | Set `llm_cache.invalidated_at` for the affected key(s). Optionally delete the affected `morph_lookups` row so the next lookup re-analyzes. Saved vocabulary is unaffected (snapshots). |
 | Merge duplicate lexemes | Choose the surviving lexeme. Repoint `word_forms` (merging rows that would collide on `(lexeme_id, form_key, tag_key)`), then `vocabulary_items` (if a user has both, keep the older item and its card, and move the other item's review logs onto that card only after review). Then `lexeme_translations` (keep the survivor's) and `morph_lookup_results`. Delete the duplicate lexeme last; `RESTRICT` prevents deleting anything still referenced. |
-| Check spend | Sum `cost_micro_usd` (and estimates for `reserved`/`abandoned`) by day and by user; compare with the provider dashboard. |
+| Check spend | Sum `charged_cost_micro_usd` by day and by user (reserved and abandoned rows are already charged at their estimate); compare with the provider dashboard. |
