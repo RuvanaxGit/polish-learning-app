@@ -5,7 +5,7 @@ Last updated: 2026-11-10
 
 Related documents: [PRD.md](PRD.md), [DECISIONS.md](DECISIONS.md), [../AGENTS.md](../AGENTS.md), [../README.md](../README.md)
 
-This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). Step 3.3 (2026-11-20): the `Clock` port (`server/core/shared/clock.ts`, fixed clock in `tests/support/fixed-clock.ts`), canonical JSON for cache keys (`server/core/shared/canonical-json.ts`), and the LLM errors with their 429/503/502 mappings. Step 3.4 (2026-11-20): migration `0002_dictionary_llm` with the dictionary and LLM tables (sections 7.3 and 7.6); no code reads or writes them yet. The gateway and the dictionary module are not built yet. Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
+This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). Step 3.3 (2026-11-20): the `Clock` port (`server/core/shared/clock.ts`, fixed clock in `tests/support/fixed-clock.ts`), canonical JSON for cache keys (`server/core/shared/canonical-json.ts`), and the LLM errors with their 429/503/502 mappings. Step 3.4 (2026-11-20): migration `0002_dictionary_llm` with the dictionary and LLM tables (sections 7.3 and 7.6). Step 3.5 (2026-11-20): the LLM gateway (section 9.3, D-44, D-45) with config, fake provider, and the cache and ledger store. Step 3.6 (2026-11-21): the dictionary module (`server/core/modules/dictionary/`, D-46): `lookupWord` (projection reuse, cold lookup with adoption, at most one charged call per search), `getDetails` (details v2 through the gateway, no `word_forms` writes), `reportContent`, and revision-aware invalidation; no API endpoints or UI yet. Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
 
 ---
 
@@ -300,7 +300,7 @@ sequenceDiagram
     M->>L: run feature lookup (cache, single-flight, quota inside gateway)
     L-->>M: validated analyses and short translations
     M-->>UC: analyses
-    Note over UC,DB: projections are written in the gateway's persistence transaction (section 9.3)
+    Note over UC,DB: projections are written by the dictionary module in its own transaction from the stored output (plan P-1)
   end
   UC->>DB: lexeme_translations for target language
   opt missing translations
@@ -832,49 +832,46 @@ The actual hard cap must be configured at the provider: a dedicated OpenAI proje
 
 ### 9.3 Gateway algorithm (concurrency and failure handling)
 
+**Implemented in Phase 3 step 3.5** (`server/core/modules/llm/application/gateway.ts`, store `infrastructure/drizzle-llm-store.ts`), following plan revision 2: the cache is read before the kill switch (N-5), single-flight is keyed per user (P-11), and one global advisory lock serializes reservations (P-2, D-44).
+
 ```mermaid
 flowchart TD
-  start[Request] --> enabled{"LLM_ENABLED?"}
-  enabled -->|no| disabled[Log refused_disabled, typed error]
-  enabled -->|yes| cache{"Valid cache entry?"}
-  cache -->|yes| hit[Return cached, log cache_hit]
-  cache -->|no| sf{"In-flight for key?"}
-  sf -->|yes| join[Await leader, log deduplicated]
+  start[Request] --> cache{"Active cache entry?"}
+  cache -->|yes| hit[Return cached value, log cache_hit]
+  cache -->|no| enabled{"LLM_ENABLED?"}
+  enabled -->|no| disabled[Log refused_disabled, 503]
+  enabled -->|yes| sf{"Same user + key in flight?"}
+  sf -->|yes| join[Await leader, log deduplicated or the leader's refusal, charged 0]
   sf -->|no| reg[Register leader promise synchronously]
-  reg --> reserve["Reserve: user lock, then global lock"]
-  reserve -->|refused| refuse[Log refused_quota or refused_budget]
-  reserve -->|ok| call[Provider call, no automatic SDK retries]
-  call -->|ok and valid| tx["One transaction: cache insert, projections, usage succeeded"]
-  call -->|error or invalid| fail[Usage failed with actual or estimated cost]
+  reg --> reserve["Reserve: one transaction, one global advisory lock"]
+  reserve -->|refused| refuse[refused_quota 429 or refused_budget 503]
+  reserve -->|ok, committed| call[Provider call: no transaction, no lock, no SDK retries]
+  call -->|ok and valid| tx["One transaction: cache insert, usage succeeded"]
+  call -->|error or rejected content| fail[Usage failed: actual, estimate, or 0]
   tx --> ret[Return the stored cache row]
 ```
 
-`LlmGateway.run(request)` is implemented once in `llm/application`:
+`createLlmModule` exposes `lookup`, `shortTranslation`, and `details`; each runs `gateway.run`:
 
-1. **Kill switch.** If `LLM_ENABLED=false`, log `refused_disabled` and return a typed error.
-2. **Cache key** = `sha256(feature | prompt.version | model | targetLanguage | canonicalJSON(input))`.
-3. **Cache read** from `llm_cache` where `cache_key = $key AND invalidated_at IS NULL`. On a hit, log `cache_hit` (zero cost) and return.
-4. **Single-flight.** An in-process `Map<cacheKey, Promise>`:
-   - If an entry exists, await it and log `deduplicated` (zero cost, no quota).
-   - Otherwise create the leader promise and put it in the map **synchronously, before any `await`**, so two concurrent requests can never both become leader in the same process. The promise covers steps 5 to 8, and the entry is removed in `finally`.
-   - If the leader is refused because of **its own user's** quota, each follower retries once as its own leader (it may have quota left). Any other leader outcome (success, failure, budget refusal) is passed to the followers unchanged.
-5. **Reservation** (D-29), in one short `READ COMMITTED` transaction with two transaction-level advisory locks, always taken in this order:
-   1. **User lock:** `pg_advisory_xact_lock(<USER_QUOTA_NS>, hashtext(user_id::text))`. Check the user's bucket count and token total for the UTC day (9.2.1). On refusal, insert `refused_quota`, commit, and return a typed error. Requests from other users don't wait on this lock. A hash collision only makes two users serialize, which is harmless. System jobs (`user_id IS NULL`) skip this step.
-   2. **Global lock:** `pg_advisory_xact_lock(<GLOBAL_BUDGET_NS>, 0)`. Sweep `reserved` rows older than 5 minutes to `abandoned` (keeping their estimate; 5 minutes is well above the longest timeout). Check global daily and monthly cost. On refusal, insert `refused_budget`. On success, insert the `reserved` row with its worst-case estimate. Commit, which releases both locks.
-   - **Why this is safe:** every check-then-insert for a given user happens under that user's lock, and every check-then-insert against the global budget happens under the global lock. The fixed order (user → global, never the reverse) rules out deadlocks. The global critical section is a few indexed aggregate queries and one insert, held for milliseconds.
-   - **Isolation must be `READ COMMITTED`** (the PostgreSQL default). Each statement after the lock then sees rows committed by the previous lock holder. Under `REPEATABLE READ` the snapshot would predate the lock, and the check could miss a concurrent reservation.
-   - Settlement (step 8 or a failure update) changes a row from estimate to actual without taking locks. A concurrent check sees either value, and both are accounted for by the rules in 9.2.1.
-   - Lock namespaces are named constants in `llm/infrastructure`, so they can't collide with other advisory locks.
+1. **Cache key** = sha256 (hex) of the canonical JSON (`server/core/shared/canonical-json.ts`) of `{ feature, promptVersion, model, targetLanguage, input }`, where `input` is the prompt input (not the model payload), so cache-only fields such as revisions are part of the key (R2-1).
+2. **Cache read** from `llm_cache` where `cache_key = $key AND invalidated_at IS NULL`. On a hit, validate the stored value with the feature's schema (a corrupt row is a 502, never served), log `cache_hit` (charged 0), and return. Cached content is served even when the kill switch is off.
+3. **Kill switch.** If `LLM_ENABLED=false`, log `refused_disabled` and throw `LlmUnavailableError` (503).
+4. **Single-flight** keyed by `(userId, cacheKey)` (P-11). The leader promise is registered **synchronously, before any `await`**. Followers inherit the leader's outcome and are always charged 0: success → `deduplicated`; quota or budget refusal → the same refusal status; failure → `deduplicated` with the leader's `error_code` and the same 502, with no automatic re-run. Different users never join: each reserves and calls, and the partial unique index keeps one cache row.
+5. **Reservation** (D-44, plan P-2), in one short transaction with `isolationLevel: 'read committed'` set explicitly:
+   1. `pg_advisory_xact_lock(LLM_LEDGER_LOCK)`: one global, transaction-scoped lock (two-int form; the namespace constant lives in `llm/infrastructure`).
+   2. One aggregate query over the UTC month with `FILTER` clauses: the user's counted requests in the bucket today, the user's charged tokens today, and global charged cost today and this month (9.2.1).
+   3. The pure `decideReservation` (`llm/domain/quota.ts`), in this order: request count, user tokens, daily budget, monthly budget. System jobs (`user_id IS NULL`) skip the user checks.
+   4. Insert one row: `reserved` (charged = estimate) or `refused_quota` / `refused_budget` (charged 0). Commit, which releases the lock.
+   - **Why this is safe:** every check-then-insert runs under the same database-wide lock, so no interleaving can exceed a limit, across processes too, and there is no lock ordering to get wrong. The critical section is one aggregate query and one insert. Integration tests run concurrent requests at the budget and quota boundaries, including on a pool whose sessions default to `REPEATABLE READ`.
+   - **Isolation must be `READ COMMITTED`.** Each statement after the lock then sees every reservation committed by earlier lock holders. Under `REPEATABLE READ` the snapshot would predate the lock, and the check could miss a concurrent reservation.
+   - **No transaction or lock is held during the provider call** (an integration test checks `pg_locks` and `pg_stat_activity` from inside the call).
 6. **Provider call** through the `LlmProvider` port:
-   - The OpenAI SDK is created with `maxRetries: 0`, so the gateway's retry policy is the only one.
+   - The OpenAI SDK is created with `maxRetries: 0`. The gateway makes no automatic retry either (the 429 retry is deferred, plan N-6).
    - Timeouts: 10 s for lookup and short translation, 30 s for details.
    - `max_output_tokens` per prompt.
-7. **Validate** the parsed output with the Zod schema again.
-8. **Persist atomically.** One transaction:
-   - `INSERT INTO llm_cache ... ON CONFLICT DO NOTHING` (against the partial unique index), then read back the active row for the key
-   - dictionary projections (lexemes, word forms, lookup results, translations) via natural-key upserts
-   - usage row → `succeeded` with actual tokens, cost, latency
-   If this transaction fails, the usage row stays `reserved` and is later swept to `abandoned` with its estimated cost. That's conservative: the provider has probably billed it.
+7. **Validate** the parsed output with the Zod schema again, then run the prompt's `refine`. Content it rejects is a failure (`content_incomplete` or `refine_invalid`), charged at actual cost and never cached.
+8. **Settle.** Success, in one transaction: `INSERT INTO llm_cache ... ON CONFLICT (cache_key) WHERE invalidated_at IS NULL DO NOTHING`, read back the active row for the key, and update the usage row to `succeeded` with the actual tokens, cost, and latency. Failure: one `UPDATE` to `failed` with the charge from 9.4 / D-45. Both updates only touch a row that is still `reserved` (or operator-`abandoned`), so settlement is idempotent and can never charge twice. If settlement fails, the usage row stays `reserved` at its estimate until an operator marks it `abandoned`, which changes nothing in the accounting. That's conservative: the provider has probably billed it.
+   - Dictionary projections (lexemes, word forms, lookup results, translations) are **not** written in this transaction: the dictionary module writes them in its own transaction from the stored output (plan P-1, step 3.6). A failed projection rebuilds itself from the cache on the next request.
 9. **Return the stored cache row**, not the in-memory result. If another process won the insert race, every caller still sees the same answer.
 
 ### 9.4 Failure rules

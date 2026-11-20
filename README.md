@@ -115,14 +115,14 @@ All values in `.env.example` are **placeholders**. Never commit real values. `.e
 | `ALLOWED_EMAILS` | no | `you@example.com,friend@example.com` | Seeds the sign-up allowlist at startup (insert-only; see `docs/operations.sql` to revoke) |
 | `E2E_AUTH_BYPASS` | tests only | `false` | Test-only session seeding. Startup fails if `true` outside `NODE_ENV=test`; the route only exists in the e2e build |
 
-### Planned (added with their features)
+### LLM (implemented in Phase 3 step 3.5)
 
-LLM limit defaults follow [PRD US-12](docs/PRD.md) and [ARCHITECTURE section 9.2](docs/ARCHITECTURE.md#92-limits-and-budgets), confirmed in DECISIONS D-27.
+`LLM_PROVIDER=fake` (the default) needs no key and makes no network calls; it is refused when `NODE_ENV=production`. Models must be in the price table (`server/core/modules/llm/infrastructure/model-prices.ts`) or startup fails. LLM limit defaults follow [PRD US-12](docs/PRD.md) and [ARCHITECTURE section 9.2](docs/ARCHITECTURE.md#92-limits-and-budgets), confirmed in DECISIONS D-27.
 
 | Variable | Required | Example / default | Purpose |
 | --- | --- | --- | --- |
 | `LLM_PROVIDER` | yes | `fake` or `openai` | `fake` returns deterministic fixtures and needs no key |
-| `OPENAI_API_KEY` | if `openai` | `<your-openai-key>` | Server-only |
+| `OPENAI_API_KEY` | if `openai` | `<your-openai-key>` | Server-only; never logged |
 | `OPENAI_MODEL_FAST` | if `openai` | `gpt-6-luna` ([DECISIONS.md D-42](docs/DECISIONS.md)) | Lookup and short translation |
 | `OPENAI_MODEL_DETAIL` | if `openai` | `gpt-6.1-terra` ([DECISIONS.md D-42](docs/DECISIONS.md)) | Details (meanings, examples, forms) |
 | `LLM_ENABLED` | no | `true` | Global kill switch for uncached LLM work |

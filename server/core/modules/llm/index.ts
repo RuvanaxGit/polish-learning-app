@@ -25,3 +25,16 @@ export type { DetailsV2Prompt, DetailsV2PromptInput, DetailsVariant } from './pr
 
 export { priceForModel, pricedModels, UnknownModelPriceError } from './infrastructure/model-prices';
 export { createOpenAiProvider } from './infrastructure/openai-provider';
+
+// ---------------------------------------------------------------------------
+// Gateway (Phase 3 step 3.5). The only way application code reaches a provider
+// (AGENTS.md security rule 3).
+
+export type { LlmLimits } from './domain/quota';
+export type { GatewayContext, GatewayResult, LlmGateway } from './application/gateway';
+// The store is exported for integration tests and operator tooling; application code uses the module.
+export { createDrizzleLlmStore, LLM_LEDGER_LOCK } from './infrastructure/drizzle-llm-store';
+export { createFakeProvider, FAKE_MODEL_PREFIX } from './infrastructure/fake-provider';
+export { cacheKey } from './domain/cache-key';
+export { createLlmModule } from './create-llm-module';
+export type { LlmModule, LlmModuleDeps, LookupRequest, ShortTranslationRequest } from './create-llm-module';

@@ -106,4 +106,23 @@ describe('production build', () => {
     expect(output).toContain('E2E_AUTH_BYPASS');
     expect(output).not.toContain(productionEnv.BETTER_AUTH_SECRET);
   });
+
+  // Plan P-8: the fake LLM provider (the default) must never serve production.
+  it('refuses to start with the fake LLM provider under NODE_ENV=production', async () => {
+    const port = 3900 + Math.floor(Math.random() * 90);
+    const child = startServer({ ...productionEnv, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(port), BETTER_AUTH_URL: `http://127.0.0.1:${port}` });
+    let output = '';
+    child.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    child.stderr?.on('data', (chunk: Buffer) => (output += chunk.toString()));
+
+    const exitCode = await new Promise<number | null>((done) => {
+      child.on('exit', code => done(code));
+      setTimeout(() => done(null), 15_000);
+    });
+
+    expect(exitCode, 'server kept running').not.toBeNull();
+    expect(exitCode).not.toBe(0);
+    expect(output).toContain('LLM_PROVIDER');
+    expect(output).not.toContain(productionEnv.BETTER_AUTH_SECRET);
+  });
 });
