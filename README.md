@@ -123,8 +123,8 @@ LLM limit defaults follow [PRD US-12](docs/PRD.md) and [ARCHITECTURE section 9.2
 | --- | --- | --- | --- |
 | `LLM_PROVIDER` | yes | `fake` or `openai` | `fake` returns deterministic fixtures and needs no key |
 | `OPENAI_API_KEY` | if `openai` | `<your-openai-key>` | Server-only |
-| `OPENAI_MODEL_FAST` | if `openai` | see [DECISIONS.md OD-03](docs/DECISIONS.md) | Lookup and short translation |
-| `OPENAI_MODEL_DETAIL` | if `openai` | see [DECISIONS.md OD-03](docs/DECISIONS.md) | Details (meanings, examples, forms) |
+| `OPENAI_MODEL_FAST` | if `openai` | `gpt-6-luna` ([DECISIONS.md D-42](docs/DECISIONS.md)) | Lookup and short translation |
+| `OPENAI_MODEL_DETAIL` | if `openai` | `gpt-6.1-terra` ([DECISIONS.md D-42](docs/DECISIONS.md)) | Details (meanings, examples, forms) |
 | `LLM_ENABLED` | no | `true` | Global kill switch for uncached LLM work |
 | `LLM_DAILY_LOOKUPS_PER_USER` | no | `30` | Uncached lookups + short translations per user per UTC day |
 | `LLM_DAILY_DETAILS_PER_USER` | no | `10` | Uncached details per user per UTC day |

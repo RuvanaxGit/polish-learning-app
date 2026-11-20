@@ -21,6 +21,15 @@ describe('parseEvalConfig', () => {
     expect(parseEvalConfig('full', env).capMicroUsd).toBe(3_000_000);
   });
 
+  it('accepts a details lexeme subset of golden lemmas only, never arbitrary words', () => {
+    expect(parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_LEXEMES: 'zamek, iść,dobry, bać się ,drzwi,móc' }).detailsLexemes)
+      .toEqual(['zamek', 'iść', 'dobry', 'bać się', 'drzwi', 'móc']);
+    expect(parseEvalConfig('details', env).detailsLexemes).toBeUndefined();
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_LEXEMES: 'zamek,kot' })).toThrow(EvalConfigError);
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_LEXEMES: 'zamek,zamek' })).toThrow(EvalConfigError);
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_LEXEMES: ' , ' })).toThrow(EvalConfigError);
+  });
+
   it('lets LLM_EVAL_CAP_USD lower the cap but never raise it', () => {
     expect(parseEvalConfig('pilot', { ...env, LLM_EVAL_CAP_USD: '0.2' }).capMicroUsd).toBe(200_000);
     expect(parseEvalConfig('pilot', { ...env, LLM_EVAL_CAP_USD: '50' }).capMicroUsd).toBe(1_000_000);

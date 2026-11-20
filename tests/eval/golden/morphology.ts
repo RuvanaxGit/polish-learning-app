@@ -24,13 +24,19 @@ export type GoldenTier = 'A' | 'A-amb' | 'C' | 'negative' | 'suggestion';
 export type TagSpec = Partial<GrammaticalTags>;
 
 export type GoldenReading = Readonly<{
-  /** Accepted lemmas; the first is the product convention. */
+  /** Accepted lemmas; the first is the product convention unless `preferredLemmas` says otherwise. */
   lemmas: readonly string[];
+  /** Lemmas that satisfy the product convention (default: the first of `lemmas`). */
+  preferredLemmas?: readonly string[];
   pos: readonly PartOfSpeech[];
   /** Accepted lexeme discriminators (convention check); omitted = not checked. */
   discriminators?: readonly Discriminator[];
-  /** Acceptable tag combinations: every matching analysis must fit one; omitted = not checked. */
-  tags?: readonly TagSpec[];
+  /**
+   * Golden readings of this lexeme for the input, one entry each. An entry is a
+   * tag spec, or a group of alternative specs for the SAME reading (e.g. any
+   * masculine gender). Every matching analysis must fit one entry; omitted = not checked.
+   */
+  tags?: readonly (TagSpec | readonly TagSpec[])[];
 }>;
 
 export type GoldenItem = Readonly<{
@@ -44,11 +50,17 @@ export type GoldenItem = Readonly<{
   optional?: readonly GoldenReading[];
   suggestion?: Readonly<{ mode: 'required' | 'optional'; accepted: readonly string[] }>;
   forbiddenLemmas?: readonly string[];
+  /**
+   * Lemmas confirmed not to exist (invented by a model), recorded case by case
+   * after review. Other unlisted lemmas are NOT assumed invented: they go to
+   * manual review.
+   */
+  invalidLemmas?: readonly Readonly<{ lemma: string; note: string }>[];
   singleLexeme?: boolean;
   note?: string;
 }>;
 
-type ReadingOptions = Readonly<{ d?: readonly Discriminator[]; tags?: readonly TagSpec[] }>;
+type ReadingOptions = Readonly<{ d?: readonly Discriminator[]; tags?: readonly (TagSpec | readonly TagSpec[])[]; preferred?: readonly string[] }>;
 
 function r(lemmas: string | readonly string[], pos: PartOfSpeech | readonly PartOfSpeech[], options: ReadingOptions = {}): GoldenReading {
   return {
@@ -56,8 +68,13 @@ function r(lemmas: string | readonly string[], pos: PartOfSpeech | readonly Part
     pos: typeof pos === 'string' ? [pos] : pos,
     ...(options.d ? { discriminators: options.d } : {}),
     ...(options.tags ? { tags: options.tags } : {}),
+    ...(options.preferred ? { preferredLemmas: options.preferred } : {}),
   };
 }
+
+/** One reading whose `category` may take any of `values` (a group of alternative specs). */
+const each = (base: TagSpec, category: 'gender', values: readonly GrammaticalTags['gender'][]): readonly TagSpec[] =>
+  values.map(value => ({ ...base, [category]: value }));
 
 const cn = (grammaticalCase: GrammaticalCase, number: GrammaticalNumber): TagSpec => ({ case: grammaticalCase, number });
 
@@ -80,7 +97,11 @@ export const goldenItems: readonly GoldenItem[] = [
   { id: 'noun-rak', input: 'rąk', category: 'noun-inflection', tier: 'A', required: [r('ręka', 'noun', { d: ['f'], tags: [cn('gen', 'pl')] })] },
   { id: 'noun-oczu', input: 'oczu', category: 'noun-inflection', tier: 'A', required: [r('oko', 'noun', { d: ['n'], tags: [cn('gen', 'pl')] })] },
   { id: 'noun-bracmi', input: 'braćmi', category: 'noun-inflection', tier: 'A', required: [r('brat', 'noun', { d: ['m1'], tags: [cn('inst', 'pl')] })] },
-  { id: 'noun-ksieza', input: 'księża', category: 'noun-inflection', tier: 'A', required: [r('ksiądz', 'noun', { d: ['m1'], tags: [cn('nom', 'pl'), cn('voc', 'pl')] })] },
+  {
+    id: 'noun-ksieza', input: 'księża', category: 'noun-inflection', tier: 'A', required: [r('ksiądz', 'noun', { d: ['m1'], tags: [cn('nom', 'pl'), cn('voc', 'pl')] })],
+    // Possessive adjective księży ("priest's"), feminine nom/voc sg; accepted by owner decision 2026-11-17.
+    optional: [r('księży', 'adj', { tags: [cn('nom', 'sg'), cn('voc', 'sg')] })],
+  },
   { id: 'noun-tygodnia', input: 'tygodnia', category: 'noun-inflection', tier: 'A', required: [r('tydzień', 'noun', { d: ['m3'], tags: [cn('gen', 'sg')] })] },
   { id: 'noun-miescie', input: 'mieście', category: 'noun-inflection', tier: 'A', required: [r('miasto', 'noun', { d: ['n'], tags: [cn('loc', 'sg')] })] },
   { id: 'noun-kosciele', input: 'kościele', category: 'noun-inflection', tier: 'A', required: [r('kościół', 'noun', { d: ['m3'], tags: [cn('loc', 'sg'), cn('voc', 'sg')] })] },
@@ -92,13 +113,26 @@ export const goldenItems: readonly GoldenItem[] = [
   {
     id: 'noun-ludzi', input: 'ludzi', category: 'noun-suppletion', tier: 'A',
     required: [r(['człowiek', 'ludzie'], 'noun', { d: ['m1', 'pt'], tags: [cn('gen', 'pl'), cn('acc', 'pl')] })],
+    invalidLemmas: [{ lemma: 'ludzić', note: 'Not a Polish verb; the real verb is łudzić (3sg łudzi). Returned by gpt-6.1-terra in the first pilot (2026-11-16).' }],
     note: 'Suppletive plural; SGJP-style lemma człowiek, many dictionaries list ludzie.',
   },
 
   // Adjective and adverb degree (suppletive); the lemma choice is a convention, degree/case/number are not
   { id: 'adj-najlepszymi', input: 'najlepszymi', category: 'degree', tier: 'A', required: [r(['dobry', 'najlepszy'], 'adj', { tags: [{ case: 'inst', number: 'pl', degree: 'sup' }] })] },
   { id: 'adj-lepszy', input: 'lepszy', category: 'degree', tier: 'A', required: [r(['dobry', 'lepszy'], 'adj', { tags: [{ case: 'nom', number: 'sg', degree: 'com' }, { case: 'acc', number: 'sg', degree: 'com' }, { case: 'voc', number: 'sg', degree: 'com' }] })] },
-  { id: 'adj-wiekszego', input: 'większego', category: 'degree', tier: 'A', required: [r(['duży', 'większy'], 'adj', { tags: [{ case: 'gen', number: 'sg', degree: 'com' }, { case: 'acc', number: 'sg', degree: 'com' }] })] },
+  {
+    id: 'adj-wiekszego', input: 'większego', category: 'degree', tier: 'A',
+    required: [r(['duży', 'wielki', 'większy'], 'adj', {
+      preferred: ['duży', 'wielki'],
+      tags: [
+        // Genitive singular: masculine (any animacy) or neuter; gender may be left unspecified.
+        each({ case: 'gen', number: 'sg', degree: 'com' }, 'gender', ['m1', 'm2', 'm3', 'n', null]),
+        // Accusative singular = genitive only for animate masculine (m1, m2), never m3 or neuter.
+        each({ case: 'acc', number: 'sg', degree: 'com' }, 'gender', ['m1', 'm2', null]),
+      ],
+    })],
+    note: 'większy is the comparative of both duży and wielki (owner decision 2026-11-16).',
+  },
   { id: 'adj-gorsza', input: 'gorsza', category: 'degree', tier: 'A', required: [r(['zły', 'gorszy'], 'adj', { tags: [{ case: 'nom', number: 'sg', degree: 'com' }, { case: 'voc', number: 'sg', degree: 'com' }] })] },
   { id: 'adv-lepiej', input: 'lepiej', category: 'degree', tier: 'A', required: [r(['dobrze', 'lepiej'], 'adv', { tags: [{ degree: 'com' }] })] },
 
@@ -111,7 +145,7 @@ export const goldenItems: readonly GoldenItem[] = [
   { id: 'verb-bede', input: 'będę', category: 'verb', tier: 'A', required: [r('być', 'verb', { d: ['impf'], tags: [{ tense: 'future', person: '1', number: 'sg' }] })] },
   { id: 'verb-wez', input: 'weź', category: 'verb', tier: 'A', required: [r('wziąć', 'verb', { d: ['pf'], tags: [{ mood: 'imperative', person: '2', number: 'sg' }] })] },
   { id: 'verb-wzialem', input: 'wziąłem', category: 'verb', tier: 'A', required: [r('wziąć', 'verb', { d: ['pf'], tags: [{ tense: 'past', person: '1', number: 'sg' }] })] },
-  { id: 'verb-moglbym', input: 'mógłbym', category: 'verb', tier: 'A', required: [r('móc', 'verb', { d: ['impf'], tags: [{ mood: 'conditional', person: '1', number: 'sg' }] })] },
+  { id: 'verb-moglbym', input: 'mógłbym', category: 'verb', tier: 'A', required: [r('móc', 'verb', { d: ['impf'], tags: [each({ mood: 'conditional', person: '1', number: 'sg' }, 'gender', ['m1', 'm2', 'm3'])] })], note: 'Masculine speaker form: gender must be masculine (owner decision 2026-11-16).' },
   { id: 'verb-spie', input: 'śpię', category: 'verb', tier: 'A', required: [r('spać', 'verb', { d: ['impf'], tags: [{ tense: 'present', person: '1', number: 'sg' }] })] },
   { id: 'verb-czytajac', input: 'czytając', category: 'verb-nonfinite', tier: 'A', required: [r('czytać', 'verb', { d: ['impf'], tags: [{ verbForm: 'pcon' }] })] },
   { id: 'verb-przeczytawszy', input: 'przeczytawszy', category: 'verb-nonfinite', tier: 'A', required: [r('przeczytać', 'verb', { d: ['pf'], tags: [{ verbForm: 'pant' }] })] },
@@ -126,6 +160,8 @@ export const goldenItems: readonly GoldenItem[] = [
       r('mieć', 'verb', { d: ['impf'], tags: [{ tense: 'present', person: '1', number: 'sg' }] }),
       r('mama', 'noun', { d: ['f'], tags: [cn('gen', 'pl')] }),
     ],
+    // Imperative of mamić ("beguile"), accepted by owner decision 2026-11-17.
+    optional: [r('mamić', 'verb', { tags: [{ mood: 'imperative', person: '2', number: 'sg' }] })],
   },
   {
     id: 'amb-mamy', input: 'mamy', category: 'ambiguity', tier: 'A-amb',
@@ -161,15 +197,22 @@ export const goldenItems: readonly GoldenItem[] = [
   {
     id: 'amb-byla', input: 'była', category: 'ambiguity', tier: 'A-amb',
     required: [r('być', 'verb', { d: ['impf'], tags: [{ tense: 'past', person: '3', number: 'sg', gender: 'f' }] })],
-    optional: [r('były', 'adj')],
+    // Colloquial noun "była" (ex-partner) added by owner decision 2026-11-16.
+    optional: [r('były', 'adj'), r('była', 'noun')],
   },
   {
     id: 'amb-stali', input: 'stali', category: 'ambiguity', tier: 'A-amb',
     required: [
-      r('stal', 'noun', { d: ['f'], tags: [cn('gen', 'sg'), cn('dat', 'sg'), cn('loc', 'sg'), cn('voc', 'sg')] }),
+      // Genitive plural (also "stali") added by owner decision 2026-11-17.
+      r('stal', 'noun', { d: ['f'], tags: [cn('gen', 'sg'), cn('dat', 'sg'), cn('loc', 'sg'), cn('voc', 'sg'), cn('gen', 'pl')] }),
       r('stać', 'verb', { d: ['impf'], tags: [{ tense: 'past', person: '3', number: 'pl' }] }),
     ],
-    optional: [r('stały', 'adj')],
+    // "stali" = virile nominative/vocative plural of the adjective stały ("stali klienci")
+    // or of the substantivized noun stały ("regulars"); extended by owner decision 2026-11-16.
+    optional: [
+      r('stały', 'adj', { tags: [{ case: 'nom', number: 'pl' }, { case: 'voc', number: 'pl' }] }),
+      r('stały', 'noun', { tags: [{ case: 'nom', number: 'pl' }, { case: 'voc', number: 'pl' }] }),
+    ],
   },
 
   // Product conventions (Tier C): reported as prompt adherence, never gating

@@ -1,22 +1,33 @@
 import { deriveDiscriminator } from '../../shared/dictionary/lexeme-identity';
 import { normalize } from '../../server/core/shared/text';
 import {
+  DETAILS_V2_VERSIONS,
   detailsPrompt,
+  detailsPromptFor,
+  estimatedCostMicroUsd,
+  estimateRequest,
   lookupAnalysisOnlyPrompt,
   lookupPrompt,
   priceForModel,
   shortTranslationPrompt,
 } from '../../server/core/modules/llm/index';
-import type { LlmProvider, LookupAnalysisOnlyOutput, ShortTranslationLexeme } from '../../server/core/modules/llm/index';
+import type { LlmProvider, LookupAnalysisOnlyOutput, PromptDefinition, ShortTranslationLexeme } from '../../server/core/modules/llm/index';
 import { createEvalBudget, EvalStop } from './budget';
 import { executeCall } from './call';
 import type { CallRecord } from './call';
-import type { EvalConfig, StageName } from './config';
+import { EVAL_DETAILS_TIMEOUT_MS, EVAL_LOOKUP_TIMEOUT_MS } from './config';
+import type { DetailsGeneration, EvalConfig, StageName } from './config';
+import { aggregateDetailsLayers, aggregateDetailsScores, checkContent, scoreDetails, viewOfV1, viewOfV2 } from './details-scoring';
+import type { DetailsContentRow, DetailsLayerMetrics, DetailsMetrics, DetailsScore, DetailsView } from './details-scoring';
+import { detailsExpectationFor } from './golden/details';
 import { GOLDEN_SET_STATUS } from './golden/morphology';
-import { aggregateLookupScores, modelChoiceGates, percentile, ratio, repeatStability, scoreLookup } from './scoring';
-import type { Gate, ItemScore, LookupMetrics, LookupOutcome, Ratio } from './scoring';
-import { describeLexeme, planStage } from './stages';
+import { aggregateLookupScores, latencyStats, modelChoiceGates, ratio, repeatStability, scoreLookup } from './scoring';
+import type { Gate, ItemScore, LatencyStats, LookupMetrics, LookupOutcome, Ratio } from './scoring';
+import { describeLexeme, planStage, preferredLexemes } from './stages';
 import type { PlannedStep } from './stages';
+
+/** Diagnostic lookup latency target (not a gate). */
+export const LOOKUP_LATENCY_TARGET_MS = 4000;
 
 export type TranslationRow = Readonly<{ subject: string; model: string; variant: string; language: string; lemma: string; pos: string; translation: string }>;
 
@@ -27,7 +38,14 @@ export type ModelVariantMetrics = Readonly<{
   completeness: Ratio;
   metrics: LookupMetrics;
   stability: Ratio | null;
-  lookupLatencyP95Ms: number | null;
+  /** Diagnostic: all lookup calls of this model/variant. */
+  latency: LatencyStats;
+  /** Diagnostic: without the model's first (cold-cache) lookup call. */
+  latencyWarm: LatencyStats;
+  /** Cached input tokens / input tokens: shows prompt-caching effects on the comparison. */
+  cacheReadShare: Ratio;
+  /** Lookups slower than the production timeout (including evaluation timeouts), out of all lookups. */
+  overProductionTimeout: Ratio;
   gates: readonly Gate[];
 }>;
 
@@ -40,6 +58,10 @@ export type StageReport = Readonly<{
   fastModels: readonly string[];
   detailModels: readonly string[];
   capMicroUsd: number;
+  /** Lookup timeouts: the evaluation-only value used, and the unchanged production value. */
+  lookupTimeouts: Readonly<{ evaluationMs: number; productionMs: number }>;
+  /** Sum of every planned call's pre-call estimate; the run starts only if it fits the cap. */
+  plannedEstimateMicroUsd: number;
   spentMicroUsd: number;
   stopReason: string | null;
   /** Set when an unexpected exception ended the run; completed calls are still reported. */
@@ -49,8 +71,52 @@ export type StageReport = Readonly<{
   records: readonly CallRecord[];
   scores: readonly Readonly<{ model: string; variant: 'combined' | 'split'; repetition: number; score: ItemScore }>[];
   lookupMetrics: readonly ModelVariantMetrics[];
+  /** Details prompt generation used by every details call of this run. */
+  detailsGeneration: DetailsGeneration;
+  /** Layer 2 (content completeness) per details call, golden or not. */
+  detailsContent: readonly DetailsContentRow[];
+  /** Per detail model: schema validity, content completeness, latency against the PRD target. */
+  detailsLayers: readonly DetailsLayerMetrics[];
+  detailsScores: readonly DetailsScore[];
+  detailsMetrics: readonly DetailsMetrics[];
   translationRows: readonly TranslationRow[];
+  detailsRows: readonly DetailsRow[];
 }>;
+
+/** One row per example sentence (or one row for a meaning without examples), for manual review of details meanings. */
+export type DetailsRow = Readonly<{ lexeme: string; model: string; meaning: number; translation: string; register: string; explanation: string; examplePl: string; exampleTranslation: string }>;
+
+function estimateCall<I, O>(prompt: PromptDefinition<I, O>, input: I, model: string): number {
+  const estimate = estimateRequest({ instructions: prompt.instructions, input: prompt.toModelInput(input), schema: prompt.schema, maxOutputTokens: prompt.maxOutputTokens });
+  return estimatedCostMicroUsd(estimate, priceForModel(model));
+}
+
+/**
+ * Pre-call estimate of the whole plan (input heuristic at the most expensive
+ * input-side rate, output at its limit). Split steps include their follow-up
+ * translation call, estimated from the golden lexemes. There are no retries,
+ * so this covers every planned call.
+ */
+export function estimatePlanCostMicroUsd(plan: readonly PlannedStep[], detailsGeneration: DetailsGeneration = 'v2'): number {
+  return plan.reduce((total, step) => {
+    switch (step.type) {
+      case 'lookup':
+        return total + estimateCall(lookupPrompt, { key: normalize(step.item.input).key, language: step.language }, step.model);
+      case 'split': {
+        const analysis = estimateCall(lookupAnalysisOnlyPrompt, { key: normalize(step.item.input).key }, step.model);
+        const lexemes = preferredLexemes(step.item);
+        const translation = lexemes.length > 0 ? estimateCall(shortTranslationPrompt, { lexemes, language: step.language }, step.model) : 0;
+        return total + analysis + translation;
+      }
+      case 'translation':
+        return total + estimateCall(shortTranslationPrompt, { lexemes: step.lexemes, language: step.language }, step.model);
+      case 'details': {
+        const input = { ...step.lexeme, language: step.language };
+        return total + (detailsGeneration === 'v1' ? estimateCall(detailsPrompt, input, step.model) : estimateCall(detailsPromptFor(step.lexeme.pos), input, step.model));
+      }
+    }
+  }, 0);
+}
 
 // The analysis-only output is the shape both lookup variants share.
 type Outputs = LookupAnalysisOnlyOutput;
@@ -103,21 +169,35 @@ function plannedCases(plan: readonly PlannedStep[]): Map<CaseKey, number> {
  */
 export async function runStage(
   stage: StageName,
-  config: Pick<EvalConfig, 'fastModels' | 'detailModels' | 'capMicroUsd'>,
+  config: Pick<EvalConfig, 'fastModels' | 'detailModels' | 'capMicroUsd'> & Readonly<{ lookupTimeoutMs?: number; detailsGeneration?: DetailsGeneration; detailsLexemes?: readonly string[] }>,
   deps: StageDeps,
 ): Promise<StageReport> {
+  const lookupTimeoutMs = config.lookupTimeoutMs ?? EVAL_LOOKUP_TIMEOUT_MS;
+  // Only the details-only stage overrides the details timeout; other stages keep the production value.
+  const detailsTimeoutMs = stage === 'details' ? EVAL_DETAILS_TIMEOUT_MS : undefined;
   const now = deps.now ?? (() => new Date());
   const startedAt = now().toISOString();
-  const plan = planStage(stage, config);
+  const detailsGeneration = config.detailsGeneration ?? 'v2';
+  const plan = planStage(stage, { ...config, detailsGeneration });
   for (const model of new Set(plan.map(step => step.model))) priceForModel(model);
+  const plannedEstimateMicroUsd = estimatePlanCostMicroUsd(plan, detailsGeneration);
 
   const budget = createEvalBudget(config.capMicroUsd);
   const callDeps = { provider: deps.provider, budget };
   const records: CallRecord[] = [];
   const scores: { model: string; variant: 'combined' | 'split'; repetition: number; score: ItemScore }[] = [];
+  const detailsScores: DetailsScore[] = [];
+  const detailsContent: DetailsContentRow[] = [];
   const translationRows: TranslationRow[] = [];
+  const detailsRows: DetailsRow[] = [];
   let skippedSteps = 0;
   let abortReason: string | null = null;
+  // Fail closed before the first call: the whole plan must fit the cap, so a
+  // run is never planned to end half-way for budget reasons.
+  if (plannedEstimateMicroUsd > config.capMicroUsd) {
+    budget.stop('plan_exceeds_cap');
+    skippedSteps = plan.length;
+  }
 
   async function runStep(step: PlannedStep, index: number): Promise<void> {
     const callId = (suffix: string) => `${stage}-${String(index).padStart(3, '0')}-${suffix}`;
@@ -132,6 +212,7 @@ export async function runStage(
         repetition: step.repetition,
         subject: step.item.id,
         language: step.language,
+        timeoutMs: lookupTimeoutMs,
       });
       records.push(record);
       scores.push({ model: step.model, variant: 'combined', repetition: step.repetition, score: scoreLookup(step.item, toOutcome(value)) });
@@ -151,6 +232,7 @@ export async function runStage(
         repetition: 1,
         subject: step.item.id,
         language: null,
+        timeoutMs: lookupTimeoutMs,
       });
       records.push(analysis.record);
       scores.push({ model: step.model, variant: 'split', repetition: 1, score: scoreLookup(step.item, toOutcome(analysis.value)) });
@@ -165,17 +247,42 @@ export async function runStage(
       return;
     }
 
-    const { record } = await executeCall(callDeps, {
+    const spec = {
       callId: callId(`details-${step.lexeme.lemma}`),
-      prompt: detailsPrompt,
       input: { ...step.lexeme, language: step.language },
       model: step.model,
-      variant: 'details',
+      variant: `details-${detailsGeneration}`,
       repetition: 1,
       subject: describeLexeme(step.lexeme),
       language: step.language,
-    });
+      ...(detailsTimeoutMs === undefined ? {} : { timeoutMs: detailsTimeoutMs }),
+    };
+    let record: CallRecord;
+    let view: DetailsView | null;
+    if (detailsGeneration === 'v1') {
+      const result = await executeCall(callDeps, { ...spec, prompt: detailsPrompt });
+      record = result.record;
+      view = result.value === null ? null : viewOfV1(result.value);
+    }
+    else {
+      const result = await executeCall(callDeps, { ...spec, prompt: detailsPromptFor(step.lexeme.pos) });
+      record = result.record;
+      view = result.value === null ? null : viewOfV2(result.value, step.lexeme);
+    }
     records.push(record);
+    detailsContent.push({ subject: record.subject, model: step.model, status: record.status, content: view === null ? null : checkContent(step.lexeme, view) });
+    const expectation = detailsExpectationFor(step.lexeme);
+    if (expectation) detailsScores.push(scoreDetails(expectation, step.model, view));
+    recordDetailsRows(step.lexeme.lemma, step.model, view);
+  }
+
+  function recordDetailsRows(lexeme: string, model: string, view: DetailsView | null): void {
+    view?.meanings.forEach((meaning, index) => {
+      const base = { lexeme, model, meaning: index + 1, translation: meaning.translation, register: meaning.register ?? '', explanation: meaning.explanation ?? '' };
+      // A meaning without examples still gets a row, so reviewers see the gap (v1 hid it).
+      if (meaning.examples.length === 0) detailsRows.push({ ...base, examplePl: '', exampleTranslation: '' });
+      for (const example of meaning.examples) detailsRows.push({ ...base, examplePl: example.pl, exampleTranslation: example.translation });
+    });
   }
 
   async function runTranslation(
@@ -201,6 +308,7 @@ export async function runStage(
   }
 
   for (const [index, step] of plan.entries()) {
+    if (budget.stopReason() === 'plan_exceeds_cap') break;
     try {
       await runStep(step, index);
     }
@@ -223,11 +331,15 @@ export async function runStage(
       lookup: lookupPrompt.version,
       lookupAnalysisOnly: lookupAnalysisOnlyPrompt.version,
       shortTranslation: shortTranslationPrompt.version,
-      details: detailsPrompt.version,
+      ...(detailsGeneration === 'v1'
+        ? { details: detailsPrompt.version }
+        : Object.fromEntries(Object.entries(DETAILS_V2_VERSIONS).map(([variant, version]) => [`details_${variant}`, version]))),
     },
     fastModels: config.fastModels,
     detailModels: config.detailModels,
     capMicroUsd: budget.capMicroUsd,
+    lookupTimeouts: { evaluationMs: lookupTimeoutMs, productionMs: lookupPrompt.timeoutMs },
+    plannedEstimateMicroUsd,
     spentMicroUsd: budget.spentMicroUsd(),
     stopReason: budget.stopReason(),
     abortReason,
@@ -236,7 +348,13 @@ export async function runStage(
     records,
     scores,
     lookupMetrics: summarize(scores, records, plannedCases(plan)),
+    detailsGeneration,
+    detailsContent,
+    detailsLayers: aggregateDetailsLayers(detailsContent, records),
+    detailsScores,
+    detailsMetrics: aggregateDetailsScores(detailsScores),
     translationRows,
+    detailsRows,
   };
 }
 
@@ -263,18 +381,23 @@ function summarize(
     const repetitions = plannedRepetitions.map(repetition => group.filter(entry => entry.repetition === repetition).map(entry => entry.score));
     // Accuracy metrics use the first repetition, so repetitions don't double-weight items.
     const metrics = aggregateLookupScores(repetitions[0] ?? []);
-    const latencies = records
-      .filter(record => record.feature === 'lookup' && record.model === model && record.variant === variant && record.status !== 'provider_error')
-      .map(record => record.latencyMs);
-    const lookupLatencyP95Ms = percentile(latencies, 95);
+    const allLookups = records.filter(record => record.feature === 'lookup' && record.model === model && record.variant === variant);
+    const overProductionTimeout = ratio(allLookups.filter(record => record.latencyMs > record.productionTimeoutMs).length, allLookups.length);
+    const lookupRecords = allLookups.filter(record => record.status !== 'provider_error');
+    const latencies = lookupRecords.map(record => record.latencyMs);
+    const inputTokens = lookupRecords.reduce((total, record) => total + (record.usage?.inputTokens ?? 0), 0);
+    const cachedTokens = lookupRecords.reduce((total, record) => total + (record.usage?.cachedInputTokens ?? 0), 0);
     return {
       model,
       variant,
       completeness,
       metrics,
       stability: repetitions.length > 1 ? repeatStability(repetitions) : null,
-      lookupLatencyP95Ms,
-      gates: modelChoiceGates(metrics, lookupLatencyP95Ms, completeness),
+      latency: latencyStats(latencies, LOOKUP_LATENCY_TARGET_MS),
+      latencyWarm: latencyStats(latencies.slice(1), LOOKUP_LATENCY_TARGET_MS),
+      cacheReadShare: ratio(cachedTokens, inputTokens),
+      overProductionTimeout,
+      gates: modelChoiceGates(metrics, completeness),
     };
   });
 }

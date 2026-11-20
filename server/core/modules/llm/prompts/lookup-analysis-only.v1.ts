@@ -6,7 +6,8 @@ import { DATA_ONLY_RULE } from './common';
 // EVALUATION ONLY: the "split" variant (analysis without translations) that
 // the live evaluation compares against the combined lookup prompt
 // (Phase 3 plan R2-1). Not wired into the app; promoted only by an owner decision.
-export const LOOKUP_ANALYSIS_ONLY_PROMPT_VERSION = 'lookup-analysis-only-1-draft.1';
+// draft.2 (2026-11-20, owner-approved): canonical tags in refine (D-41); instructions unchanged.
+export const LOOKUP_ANALYSIS_ONLY_PROMPT_VERSION = 'lookup-analysis-only-1-draft.2';
 
 export type LookupAnalysisOnlyInput = Readonly<{ key: string }>;
 

@@ -29,7 +29,14 @@ export interface ResponsesClient {
 // Unknown keys are stripped; only what the adapter needs is described.
 const usageSchema = z.object({
   input_tokens: z.int().nonnegative(),
-  input_tokens_details: z.object({ cached_tokens: z.int().nonnegative().nullish() }).nullish(),
+  input_tokens_details: z.object({
+    cached_tokens: z.int().nonnegative().nullish(),
+    cache_write_tokens: z.int().nonnegative().nullish(),
+    cache_write_tokens_details: z.object({
+      ttl_30m_tokens: z.int().nonnegative().nullish(),
+      ttl_12h_tokens: z.int().nonnegative().nullish(),
+    }).nullish(),
+  }).nullish(),
   output_tokens: z.int().nonnegative(),
   output_tokens_details: z.object({ reasoning_tokens: z.int().nonnegative().nullish() }).nullish(),
 });
@@ -45,9 +52,15 @@ const responseSchema = z.object({
 
 function toUsage(usage: z.infer<typeof usageSchema> | null | undefined): ProviderUsage | null {
   if (!usage) return null;
+  const details = usage.input_tokens_details;
+  const writes = details?.cache_write_tokens ?? 0;
+  const write30m = Math.min(details?.cache_write_tokens_details?.ttl_30m_tokens ?? 0, writes);
   return {
     inputTokens: usage.input_tokens,
-    cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? 0,
+    cachedInputTokens: details?.cached_tokens ?? 0,
+    cacheWrite30mTokens: write30m,
+    // Writes not attributed to 30-minute retention are charged at the costlier 12-hour rate.
+    cacheWrite12hTokens: writes - write30m,
     outputTokens: usage.output_tokens,
     reasoningTokens: usage.output_tokens_details?.reasoning_tokens ?? 0,
   };

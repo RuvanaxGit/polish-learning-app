@@ -111,6 +111,43 @@ describe('lookup prompt', () => {
     expect(result).toMatchObject({ ok: true, value: { isPolish: false, analyses: [] } });
   });
 
+  // Lookup canonical-tag migration (D-41, 2026-11-20).
+  it('rewrites tags in the canonical convention and merges readings that differ only in non-canonical tags', () => {
+    const result = lookupPrompt.refine(lookup([
+      // plural noun tagged nonvir by the model: the lexeme gender wins (oczu, mamy, lata in the pilot)
+      analysis({ lemma: 'oko', gender: 'n', form: 'psa', tags: { ...noTags, case: 'gen', number: 'pl', gender: 'nonvir' } }),
+      // noun reading without gender gets the lexeme gender
+      analysis({ tags: { ...noTags, case: 'gen', number: 'sg' } }),
+      // the same reading with a stray degree is a duplicate once canonical
+      analysis({ tags: { ...noTags, case: 'gen', number: 'sg', gender: 'm2', degree: 'pos' } }),
+    ]), psa);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.analyses.map(a => a.tags)).toEqual([
+      { ...noTags, case: 'gen', number: 'pl', gender: 'n' },
+      { ...noTags, case: 'gen', number: 'sg', gender: 'm2' },
+    ]);
+    expect(result.warnings).toContain('analysis_2_duplicate');
+  });
+
+  it('canonicalizes verb readings: conditional without tense, perfective non-past as future, impersonal alone', () => {
+    const verb = (form: string, aspect: 'impf' | 'pf', tags: Partial<GrammaticalTags>) =>
+      analysis({ lemma: 'móc', pos: 'verb', gender: null, aspect, form, tags: { ...noTags, ...tags } });
+    const conditional = lookupPrompt.refine(lookup([
+      verb('mógłbym', 'impf', { verbForm: 'finite', mood: 'conditional', tense: 'past', person: '1', number: 'sg', gender: 'm1' }),
+      verb('mógłbym', 'impf', { verbForm: 'finite', mood: 'conditional', person: '1', number: 'sg', gender: 'm1' }),
+    ]), { key: 'mógłbym', language: 'ru' });
+    expect(conditional.ok && conditional.value.analyses.map(a => a.tags)).toEqual([
+      { ...noTags, verbForm: 'finite', mood: 'conditional', person: '1', number: 'sg', gender: 'm1' },
+    ]);
+    const future = lookupPrompt.refine(lookup([verb('pójdę', 'pf', { tense: 'present', person: '1', number: 'sg' })]), { key: 'pójdę', language: 'ru' });
+    expect(future.ok && future.value.analyses[0]?.tags).toEqual({ ...noTags, verbForm: 'finite', tense: 'future', mood: 'indicative', person: '1', number: 'sg' });
+    const impersonal = lookupAnalysisOnlyPrompt.refine({ isPolish: true, suggestion: null, analyses: [
+      { lemma: 'zrobić', pos: 'verb', gender: null, aspect: 'pf', form: 'zrobiono', tags: { ...noTags, verbForm: 'impersonal', tense: 'past' }, confidence: 'high' },
+    ] }, { key: 'zrobiono' });
+    expect(impersonal.ok && impersonal.value.analyses[0]?.tags).toEqual({ ...noTags, verbForm: 'impersonal' });
+  });
+
   it('caps the number of analyses at 8', () => {
     const many = Array.from({ length: 10 }, (_, i) => analysis({ lemma: `pies${i}` }));
     const result = lookupPrompt.refine(lookup(many), psa);

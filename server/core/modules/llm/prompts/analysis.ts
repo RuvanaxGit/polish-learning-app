@@ -6,6 +6,7 @@ import {
   partsOfSpeech,
   verbAspects,
 } from '../../../../../shared/contracts/dictionary';
+import { canonicalizeTags } from '../../../../../shared/dictionary/canonical-tags';
 import { deriveDiscriminator } from '../../../../../shared/dictionary/lexeme-identity';
 import { buildTagKey } from '../../../../../shared/dictionary/tags';
 import { normalize } from '../../../shared/text';
@@ -49,6 +50,9 @@ export type RefinedAnalyses<A> = Readonly<{ analyses: A[]; warnings: string[]; d
  * Applies identity and consistency rules to model analyses (ARCHITECTURE.md
  * 7.3, 10.2): drops analyses whose form is not the input, nouns without gender,
  * verbs without aspect, invalid lemmas, and duplicates; caps the count.
+ * Tags are rewritten in the canonical convention (D-41, lookup migration
+ * 2026-11-20), so lookup and details produce the same `tag_key` for a form;
+ * readings that differ only in non-canonical tags become duplicates.
  * `refineExtra` validates prompt-specific fields and returns null to drop.
  */
 export function refineAnalyses<A extends AnalysisCore>(
@@ -78,12 +82,13 @@ export function refineAnalyses<A extends AnalysisCore>(
       warnings.push(`analysis_${index}_missing_${analysis.pos === 'noun' ? 'gender' : 'aspect'}`);
       return;
     }
-    const identity = `${lemma.key}|${analysis.pos}|${discriminator}|${buildTagKey(analysis.tags)}`;
+    const tags = canonicalizeTags(analysis.pos, discriminator, analysis.tags);
+    const identity = `${lemma.key}|${analysis.pos}|${discriminator}|${buildTagKey(tags)}`;
     if (seen.has(identity)) {
       warnings.push(`analysis_${index}_duplicate`);
       return;
     }
-    const refined = refineExtra({ ...analysis, lemma: lemma.display, form: form.display, gender, aspect }, index, warnings);
+    const refined = refineExtra({ ...analysis, lemma: lemma.display, form: form.display, gender, aspect, tags }, index, warnings);
     if (refined === null) return;
     seen.add(identity);
     kept.push(refined);

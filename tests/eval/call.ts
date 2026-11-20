@@ -15,7 +15,13 @@ import type {
 } from '../../server/core/modules/llm/index';
 import type { EvalBudget } from './budget';
 
-export type CallStatus = 'ok' | 'refusal' | 'provider_error' | 'schema_invalid' | 'refine_failed';
+/**
+ * Three separate layers: schema validity (refusal, provider_error,
+ * schema_invalid), content completeness (content_incomplete: refine rejected a
+ * well-formed output for missing required content, D-40), and other refine
+ * rejections (refine_failed). Linguistic correctness is scored separately.
+ */
+export type CallStatus = 'ok' | 'refusal' | 'provider_error' | 'schema_invalid' | 'content_incomplete' | 'refine_failed';
 
 export type CallRecord = Readonly<{
   callId: string;
@@ -27,6 +33,10 @@ export type CallRecord = Readonly<{
   /** Golden item id or lexeme, never user data. */
   subject: string;
   language: string | null;
+  /** Timeout used for this call (may be an evaluation-only override). */
+  timeoutMs: number;
+  /** The prompt's production timeout, kept for comparison with the measured latency. */
+  productionTimeoutMs: number;
   status: CallStatus;
   errorKind: ProviderErrorKind | null;
   refineReason: string | null;
@@ -42,15 +52,17 @@ export type CallRecord = Readonly<{
   output: unknown;
 }>;
 
-export type CallSpec<I, O> = Readonly<{
+export type CallSpec<I, O, R = O> = Readonly<{
   callId: string;
-  prompt: PromptDefinition<I, O>;
+  prompt: PromptDefinition<I, O, R>;
   input: I;
   model: string;
   variant: string;
   repetition: number;
   subject: string;
   language: string | null;
+  /** Evaluation-only timeout override; production prompt settings are never changed. */
+  timeoutMs?: number;
 }>;
 
 // Configuration or account problems: every further call would fail the same way.
@@ -70,10 +82,10 @@ function errorName(error: unknown): string {
  * exception from the provider, the accounting, or `refine` is recorded (and
  * charged) instead of propagating, so a paid call is never lost from the report.
  */
-export async function executeCall<I, O>(
+export async function executeCall<I, O, R = O>(
   deps: Readonly<{ provider: LlmProvider; budget: EvalBudget }>,
-  spec: CallSpec<I, O>,
-): Promise<Readonly<{ record: CallRecord; value: O | null }>> {
+  spec: CallSpec<I, O, R>,
+): Promise<Readonly<{ record: CallRecord; value: R | null }>> {
   const { prompt } = spec;
   const price = priceForModel(spec.model);
   const modelInput = prompt.toModelInput(spec.input);
@@ -81,6 +93,7 @@ export async function executeCall<I, O>(
   const estimatedCost = estimatedCostMicroUsd(estimate, price);
 
   deps.budget.authorize(estimatedCost);
+  const timeoutMs = spec.timeoutMs ?? prompt.timeoutMs;
   let result: ProviderResult<O>;
   try {
     result = await deps.provider.complete({
@@ -90,7 +103,7 @@ export async function executeCall<I, O>(
       schema: prompt.schema,
       schemaName: prompt.schemaName,
       maxOutputTokens: prompt.maxOutputTokens,
-      timeoutMs: prompt.timeoutMs,
+      timeoutMs,
     });
   }
   catch (error) {
@@ -116,7 +129,7 @@ export async function executeCall<I, O>(
   if (result.kind === 'error' && STOPPING_ERRORS.includes(result.error)) deps.budget.stop(`provider_${result.error}`);
 
   let status: CallStatus;
-  let value: O | null = null;
+  let value: R | null = null;
   let refineReason: string | null = null;
   let warnings: readonly string[] = [];
 
@@ -135,7 +148,7 @@ export async function executeCall<I, O>(
           value = refined.value;
         }
         else {
-          status = 'refine_failed';
+          status = refined.category === 'incomplete' ? 'content_incomplete' : 'refine_failed';
           refineReason = refined.reason;
         }
       }
@@ -157,6 +170,8 @@ export async function executeCall<I, O>(
       repetition: spec.repetition,
       subject: spec.subject,
       language: spec.language,
+      timeoutMs,
+      productionTimeoutMs: prompt.timeoutMs,
       status,
       errorKind: result.kind === 'error' ? result.error : null,
       refineReason,

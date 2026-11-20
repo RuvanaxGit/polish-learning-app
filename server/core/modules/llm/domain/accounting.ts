@@ -1,17 +1,28 @@
 import { z } from 'zod';
 import type { ZodType } from 'zod';
 
-/** Published prices in USD per 1M tokens. `cachedInputUsdPerMTok: null` = unknown. */
+/** Published prices in USD per 1M tokens. `null` = unknown. */
 export type ModelPrice = Readonly<{
   inputUsdPerMTok: number;
+  /** Cache reads; unknown = charged at the full input price. */
   cachedInputUsdPerMTok: number | null;
+  /** Cache writes with 30-minute / 12-hour retention; unknown = writes can't be priced (fail closed). */
+  cacheWrite30mUsdPerMTok: number | null;
+  cacheWrite12hUsdPerMTok: number | null;
   outputUsdPerMTok: number;
+  /** The prices hold up to this many input tokens (short context); above it, pricing fails closed. */
+  maxInputTokens: number;
 }>;
 
-/** Provider-reported token counts. Output includes reasoning tokens. */
+/**
+ * Provider-reported token counts. Cache reads and writes are subsets of
+ * `inputTokens`; output includes reasoning tokens.
+ */
 export type TokenUsage = Readonly<{
   inputTokens: number;
   cachedInputTokens: number;
+  cacheWrite30mTokens?: number;
+  cacheWrite12hTokens?: number;
   outputTokens: number;
 }>;
 
@@ -65,25 +76,44 @@ function assertTokenCount(value: number): void {
 }
 
 /**
- * Cost in integer micro-USD, rounded up. Cached input is priced at the cached
- * rate when known, otherwise at the full input rate (fail-closed: never cheaper
- * than the real price).
+ * Cost in integer micro-USD, rounded up. Cache reads are priced at the cached
+ * rate when known, otherwise at the full input rate; cache writes at their
+ * retention's rate. Throws (callers fail closed) for input beyond the price's
+ * context limit or cache writes without a known price.
  */
 export function costMicroUsd(usage: TokenUsage, price: ModelPrice): number {
-  assertTokenCount(usage.inputTokens);
-  assertTokenCount(usage.cachedInputTokens);
-  assertTokenCount(usage.outputTokens);
+  const write30m = usage.cacheWrite30mTokens ?? 0;
+  const write12h = usage.cacheWrite12hTokens ?? 0;
+  for (const count of [usage.inputTokens, usage.cachedInputTokens, write30m, write12h, usage.outputTokens]) assertTokenCount(count);
+  if (usage.inputTokens > price.maxInputTokens) throw new RangeError('Input exceeds the context length the recorded prices apply to');
+
   const cached = Math.min(usage.cachedInputTokens, usage.inputTokens);
-  const uncached = usage.inputTokens - cached;
-  const nano = uncached * nanoUsdPerToken(price.inputUsdPerMTok)
+  const written30m = Math.min(write30m, usage.inputTokens - cached);
+  const written12h = Math.min(write12h, usage.inputTokens - cached - written30m);
+  const plain = usage.inputTokens - cached - written30m - written12h;
+  if ((written30m > 0 && price.cacheWrite30mUsdPerMTok === null) || (written12h > 0 && price.cacheWrite12hUsdPerMTok === null)) {
+    throw new RangeError('Cache writes reported without a recorded cache-write price');
+  }
+
+  const nano = plain * nanoUsdPerToken(price.inputUsdPerMTok)
     + cached * nanoUsdPerToken(price.cachedInputUsdPerMTok ?? price.inputUsdPerMTok)
+    + written30m * nanoUsdPerToken(price.cacheWrite30mUsdPerMTok ?? 0)
+    + written12h * nanoUsdPerToken(price.cacheWrite12hUsdPerMTok ?? 0)
     + usage.outputTokens * nanoUsdPerToken(price.outputUsdPerMTok);
   return Math.ceil(nano / 1000);
 }
 
-/** Estimated cost: all input uncached, output at the limit. Only as reliable as the input estimate. */
+/**
+ * Estimated cost: all input at the most expensive input-side rate (plain or
+ * cache write), output at the limit. Only as reliable as the input estimate.
+ */
 export function estimatedCostMicroUsd(estimate: RequestEstimate, price: ModelPrice): number {
-  return costMicroUsd({ inputTokens: estimate.inputTokens, cachedInputTokens: 0, outputTokens: estimate.maxOutputTokens }, price);
+  const writeRates = [price.cacheWrite30mUsdPerMTok, price.cacheWrite12hUsdPerMTok].filter(rate => rate !== null);
+  const inputRate = Math.max(price.inputUsdPerMTok, ...writeRates);
+  return costMicroUsd(
+    { inputTokens: estimate.inputTokens, cachedInputTokens: 0, outputTokens: estimate.maxOutputTokens },
+    { ...price, inputUsdPerMTok: inputRate },
+  );
 }
 
 export function usdToMicroUsd(usd: number): number {

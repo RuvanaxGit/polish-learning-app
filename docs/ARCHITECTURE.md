@@ -5,7 +5,7 @@ Last updated: 2026-11-10
 
 Related documents: [PRD.md](PRD.md), [DECISIONS.md](DECISIONS.md), [../AGENTS.md](../AGENTS.md), [../README.md](../README.md)
 
-This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). The gateway, dictionary module, and database tables are not built yet. Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
+This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). The gateway, dictionary module, and database tables are not built yet. Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
 
 ---
 
@@ -315,7 +315,7 @@ In the MVP the LLM morphology provider asks for analyses **and** short translati
 1. Handler validates `{ lexemeId }` and calls `GetDetailsUseCase(userId, lexemeId)`.
 2. The use case loads the lexeme and the user's **current** translation language.
 3. The `LlmGateway` runs feature `details`, keyed by `(lexemeId, targetLanguage, promptVersion, model)`. It returns a cached result or performs a quota-checked call.
-4. The validated JSON (meanings, examples, forms table) is returned. Forms returned in details are upserted into `word_forms` (same natural-key rules as lookup), so they can be saved later.
+4. The validated JSON (meanings, examples, paradigm table; D-40) is returned. The paradigm is expanded with `paradigmToWordForms` (`shared/dictionary/paradigm.ts`, canonical tags per D-41) and upserted into `word_forms` (same natural-key rules as lookup), so the forms can be saved later.
 
 Details never modify saved vocabulary items.
 
@@ -852,6 +852,7 @@ flowchart TD
 | HTTP 5xx | No | `failed`, cost = reported usage or estimate | No |
 | `insufficient_quota` / auth errors | No; logged as an operator alert | `failed`, cost 0 | No |
 | Output fails Zod validation | No | `failed`, actual cost (billed) | No |
+| Output well-formed but **incomplete** (refine category `incomplete`, e.g. a details meaning with fewer than 2 examples, D-40) | No; the user may retry (a typed, retryable error, not a quota message) | `failed`, actual cost (billed) | No |
 | Valid "no result" (`isPolish: false`, no analyses) or a model refusal | n/a | `succeeded`, actual cost | Yes, `is_negative = true`; the operator can invalidate it |
 | Persistence transaction fails | No | stays `reserved` → swept to `abandoned`, cost = estimate | No |
 | Client disconnects mid-request | n/a | The server finishes the call, caches the result, and records usage. It does not abort, because the cost is already incurred | Yes, if successful |
@@ -865,7 +866,7 @@ Failed requests count toward the user's request quota (they consumed provider ca
 
 - Uses the official `openai` SDK and the **Responses API**: `client.responses.parse({ model, instructions, input, text: { format: zodTextFormat(schema, name) }, max_output_tokens, store: false })`, reading `response.output_parsed`, refusals, and `response.usage`.
 - Structured Outputs constraints shape the Zod schemas: the root must be an object, every property is required (use `.nullable()` for absent values), and transforms/refinements are not used inside model-facing schemas.
-- Model IDs come from config (`OPENAI_MODEL_FAST` for lookup and short translation, `OPENAI_MODEL_DETAIL` for details). They are not hard-coded, because the lineup and prices change. Candidates are recorded in DECISIONS OD-03.
+- Model IDs come from config (`OPENAI_MODEL_FAST` for lookup and short translation, `OPENAI_MODEL_DETAIL` for details). They are not hard-coded, because the lineup and prices change. Selected models (D-42): `gpt-6-luna` (fast) and `gpt-6.1-terra` (detail).
 - Cost = `usage` tokens × a price table in config (micro-USD per million input, cached input, and output tokens, per model). Startup fails if a configured model has no price entry.
 
 ### 9.6 Prompts
@@ -876,7 +877,7 @@ Failed requests count toward the user's request quota (they consumed provider ca
 - Output schemas (illustrative):
   - `lookup`: `{ isPolish, suggestion: string|null, analyses: [{ lexeme: { lemma, pos, gender: Gender|null, aspect: Aspect|null }, form, tags: {case|null, number|null, gender|null, person|null, tense|null, mood|null, degree|null}, isLemma, shortTranslation, confidence: 'high'|'medium'|'low' }] }`. The code derives `discriminator` from `lexeme.gender` / `lexeme.aspect` (section 7.3) and rejects analyses where a noun has no gender or a verb has no aspect.
   - `short_translation`: `{ items: [{ lexemeRef, shortTranslation }] }`
-  - `details`: `{ meanings: [{ translation, explanation, register|null, examples: [{ pl, translation }] }], forms: { kind: 'declension'|'conjugation'|'none', rows: [...] }, notes: string|null }`
+  - `details` (v2, D-40): one prompt variant per part of speech, selected by `detailsPromptFor(pos)`, each with its own version (`details-2-<variant>-…`), so the cache key `(lexeme, language, version, model)` cannot collide across variants. Model-facing: `{ meanings: [{ translation, examples: [{ pl, translation }], explanation|null, register|null }], <paradigm slots>, aspectPartner (verbs), notes|null }`, where the slots are fixed tables (noun: `sg`/`pl` × 7 cases + `pluralAgreement` for plural-only nouns; adjective: masculine singular with animate/inanimate accusative, feminine, neuter, virile and non-virile plural, comparative/superlative base forms; verb: present/simple future, 13-cell past, imperative; other parts of speech: a tagged form list). `refine` returns the normalized value `Details` (`shared/contracts/details.ts`, paradigm in `shared/contracts/paradigm.ts`) that is cached and returned to the client. Grammatical tags for `word_forms` are derived by `paradigmToWordForms` (`shared/dictionary/paradigm.ts`) in the canonical convention (D-41); verb conditionals are derived from the past tense. v1 (`details.v1.ts`, flat tagged form list) is kept until v2 passes evaluation. **Known limitation (R-26):** one canonical form per cell for the whole lexeme, so sense-dependent variants (`zamek`: `zamku` castle / `zamka` lock) are not represented; cells are arrays so variants can be added later without changing the shape
 
 ### 9.7 Rendering and safety
 

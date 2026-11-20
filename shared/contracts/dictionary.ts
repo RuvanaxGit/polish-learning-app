@@ -4,8 +4,8 @@ import { z } from 'zod';
 // and (later) the client. Category names mirror the NKJP/SGJP tagset with
 // readable values (ARCHITECTURE.md section 7.3).
 //
-// DRAFT (Phase 3 step 3.1): finalized against the golden set in the live
-// evaluation (step 3.2) before the prompts are frozen as v1.
+// Finalized in step 3.2 (2026-11-20). Stored tags follow the canonical
+// convention in shared/dictionary/canonical-tags.ts (D-41).
 
 export const partsOfSpeech = ['noun', 'verb', 'adj', 'adv', 'pron', 'num', 'prep', 'conj', 'part', 'interj', 'phrase'] as const;
 /** Lexeme-level noun gender; `pt` = plural-only noun (plurale tantum). */

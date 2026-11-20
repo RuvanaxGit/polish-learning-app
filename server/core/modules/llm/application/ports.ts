@@ -1,9 +1,14 @@
 import type { ZodType } from 'zod';
 
-/** Provider-reported usage. `outputTokens` includes `reasoningTokens`. */
+/**
+ * Provider-reported usage. Cache reads and writes are subsets of
+ * `inputTokens`; `outputTokens` includes `reasoningTokens`.
+ */
 export type ProviderUsage = Readonly<{
   inputTokens: number;
   cachedInputTokens: number;
+  cacheWrite30mTokens: number;
+  cacheWrite12hTokens: number;
   outputTokens: number;
   reasoningTokens: number;
 }>;

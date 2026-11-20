@@ -4,9 +4,10 @@ import type { PromptDefinition } from '../domain/prompt';
 import { analysisCoreShape, LEMMA_RULES, POLISH_RULES, refineAnalyses, refineSuggestion } from './analysis';
 import { cleanText, DATA_ONLY_RULE, LANGUAGE_NAMES } from './common';
 
-// DRAFT until the live evaluation freezes it (Phase 3 step 3.2). Bump the
+// Frozen in step 3.2 (D-43; fingerprint in frozen-versions.test.ts). Bump the
 // version on any change to instructions, schema, or refine logic.
-export const LOOKUP_PROMPT_VERSION = 'lookup-1-draft.1';
+// draft.2 (2026-11-20, owner-approved): canonical tags in refine (D-41); instructions unchanged.
+export const LOOKUP_PROMPT_VERSION = 'lookup-1-draft.2';
 export const MAX_SHORT_TRANSLATION_LENGTH = 300;
 
 export type LookupPromptInput = Readonly<{
