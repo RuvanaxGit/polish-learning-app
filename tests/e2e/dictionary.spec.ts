@@ -22,7 +22,9 @@ const json = { 'content-type': 'application/json' };
 function trackLookups(page: Page): string[] {
   const bodies: string[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/dictionary/lookup') bodies.push(request.postData() ?? '');
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/dictionary/lookup') {
+      bodies.push(request.postData() ?? '');
+    }
   });
   return bodies;
 }
@@ -93,6 +95,33 @@ test.describe('search', () => {
     await expect(page).toHaveURL(/\/search\?q=mam$/);
     await expect(page.getByTestId('search-input')).toHaveValue('mam');
     await expect(resultCard(page, 'mieć')).toBeVisible();
+  });
+
+  test('submitting the same search again while it is in flight sends no second request', async ({ page }) => {
+    const lookups = trackLookups(page);
+    let release: () => void = () => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route('**/api/dictionary/lookup', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/search');
+    await waitForSearchReady(page);
+
+    const input = page.getByTestId('search-input');
+    await input.fill('mam');
+    await input.press('Enter');
+    await expect(page.getByTestId('search-loading')).toBeVisible();
+    // Again by keyboard, and through the form itself (bypasses the disabled button).
+    await input.press('Enter');
+    await page.getByTestId('search-form').evaluate(form => (form as HTMLFormElement).requestSubmit());
+    release();
+
+    await expect(resultCard(page, 'mieć')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    expect(lookups).toEqual([JSON.stringify({ q: 'mam' })]);
   });
 
   test('rejects empty and too-long input before sending anything', async ({ page }) => {
@@ -166,7 +195,9 @@ test.describe('search', () => {
     // This user reads Ukrainian and spends the daily lookup limit (30; the count cap binds first with the fake provider).
     const patched = await page.request.patch('/api/settings', { headers: { ...json, origin }, data: { translationLanguage: 'uk' } });
     expect(patched.status()).toBe(200);
-    for (let index = 0; index < 30; index++) await apiLookup(page.request, uniqueWord());
+    for (let index = 0; index < 30; index++) {
+      await apiLookup(page.request, uniqueWord());
+    }
 
     await page.goto(`/search?q=${word}`);
     await expect(page.getByTestId('search-result')).toHaveCount(1);

@@ -95,7 +95,9 @@ async function users(count: number): Promise<string[]> {
   const ids: string[] = [];
   for (let index = 0; index < count; index++) {
     const result = await db.execute<{ id: string }>(sql`INSERT INTO "user" (name, email) VALUES ('Test', ${`dict${index}@example.com`}) RETURNING id`);
-    if (!result.rows[0]) throw new Error('insert failed');
+    if (!result.rows[0]) {
+      throw new Error('insert failed');
+    }
     ids.push(result.rows[0].id);
   }
   return ids;
@@ -107,14 +109,18 @@ async function query<T extends Record<string, unknown>>(statement: ReturnType<ty
 
 async function waitFor(condition: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 300; attempt++) {
-    if (condition()) return;
+    if (condition()) {
+      return;
+    }
     await new Promise(done => setTimeout(done, 10));
   }
   throw new Error('condition not reached');
 }
 
 function analysesOf(result: LookupWordResult) {
-  if (result.status !== 'ok') throw new Error(`unexpected ${result.status}`);
+  if (result.status !== 'ok') {
+    throw new Error(`unexpected ${result.status}`);
+  }
   return result.analyses;
 }
 
@@ -235,6 +241,28 @@ describe('concurrent adoption (I1, I2)', () => {
     expect(await query(sql`SELECT count(*)::int AS n FROM lexemes`)).toEqual([{ n: 1 }]);
     expect(await query(sql`SELECT count(*)::int AS n FROM llm_cache`)).toEqual([{ n: 1 }]);
     expect(await query(sql`SELECT count(*)::int AS n FROM morph_lookup_results`)).toEqual([{ n: 2 }]);
+  });
+});
+
+describe('double submission (step 3.9 verification)', () => {
+  it('the same user searching the same cold word twice while the first is in flight makes one charged call', async () => {
+    const [user] = await users(1) as [string];
+    const release = gate();
+    const { dictionary, calls } = setup({ lookupGate: () => release.opened });
+    const first = dictionary.lookupWord({ query: 'psa', translationLanguage: 'ru', userId: user });
+    await waitFor(() => calls.lookup.length === 1);
+    // Second submission arrives while the provider call is still running.
+    const second = dictionary.lookupWord({ query: 'psa', translationLanguage: 'ru', userId: user });
+    // Give the second request time to reach the gateway and join the flight.
+    await new Promise(done => setTimeout(done, 50));
+    release.open();
+    const [a, b] = await Promise.all([first, second]) as [LookupWordResult, LookupWordResult];
+
+    expect(calls.lookup).toHaveLength(1);
+    expect(analysesOf(b).map(entry => entry.wordForm.id)).toEqual(analysesOf(a).map(entry => entry.wordForm.id));
+    const ledger = await query<{ status: string; charged_cost_micro_usd: string }>(sql`SELECT status, charged_cost_micro_usd::text FROM llm_usage ORDER BY created_at, status`);
+    expect(ledger.map(row => row.status).sort()).toEqual(['deduplicated', 'succeeded']);
+    expect(ledger.find(row => row.status === 'deduplicated')?.charged_cost_micro_usd).toBe('0');
   });
 });
 
@@ -359,7 +387,9 @@ describe('reportContent', () => {
     const { dictionary } = setup();
     const search = await dictionary.lookupWord({ query: 'psa', translationLanguage: 'ru', userId: user });
     const [first] = analysesOf(search);
-    if (!first) throw new Error('no analysis');
+    if (!first) {
+      throw new Error('no analysis');
+    }
     const details = await dictionary.getDetails({ lexemeId: first.lexeme.id, translationLanguage: 'ru', userId: user });
 
     const lexemeReport = await dictionary.reportContent({ userId: user, targetType: 'lexeme', targetId: first.lexeme.id, reason: 'wrong gender' });

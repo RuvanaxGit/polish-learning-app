@@ -197,7 +197,9 @@ async function run(raw: string) {
   const request = ++latestRequest;
   state.value = { kind: 'loading', query: prepared.query };
   const result = await lookup(prepared.query);
-  if (request !== latestRequest) return;
+  if (request !== latestRequest) {
+    return;
+  }
   if (result.ok) {
     state.value = { kind: 'result', query: prepared.query, response: result.data };
     lastSearch.value = prepared.query;
@@ -222,6 +224,11 @@ function onSubmit() {
     return;
   }
   draft.value = prepared.query;
+  // The same search is already running: don't send it twice (the button is
+  // disabled too, but Enter or a programmatic submit can still reach here).
+  if (state.value.kind === 'loading' && state.value.query === prepared.query) {
+    return;
+  }
   if (prepared.query === routeQuery.value) {
     // Same URL: the watcher won't fire, so an explicit re-submit searches again.
     void run(prepared.query);
@@ -243,7 +250,9 @@ watch(routeQuery, (query) => {
 });
 
 onMounted(() => {
-  if (routeQuery.value !== '') void run(routeQuery.value);
+  if (routeQuery.value !== '') {
+    void run(routeQuery.value);
+  }
 });
 
 function translationsUnavailableMessage(unavailable: TranslationsUnavailable): string {
