@@ -30,8 +30,10 @@ logs
 .DS_Store
 Thumbs.db
 
-# Local Claude Code settings (per machine)
+# Local Claude Code settings (per machine). settings.json is ignored too:
+# Claude Code saves "don't ask again" approvals there, and permissions stay local.
 .claude/settings.local.json
+.claude/settings.json
 
 # Editors
 .idea
