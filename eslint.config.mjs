@@ -87,6 +87,10 @@ export default withNuxt(
       '@typescript-eslint/ban-ts-comment': ['error', { 'ts-ignore': true, 'ts-nocheck': true, 'ts-expect-error': true }],
       'vue/no-v-html': 'error',
       'vue/block-order': ['error', { order: ['template', 'script', 'style'] }],
+      // Braces on every control statement, body on the next line. The stylistic
+      // preset hardcodes brace-style allowSingleLine: true and does not enable curly.
+      'curly': ['error', 'all'],
+      '@stylistic/brace-style': ['error', 'stroustrup', { allowSingleLine: false }],
       'no-restricted-imports': restrictedImports({ db: true, openai: true }),
     },
   },
