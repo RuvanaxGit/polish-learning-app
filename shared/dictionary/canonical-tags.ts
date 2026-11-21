@@ -41,7 +41,9 @@ export function canonicalizeTags(pos: PartOfSpeech, discriminator: Discriminator
       case 'finite': {
         const mood = tags.mood ?? (tags.tense !== null ? 'indicative' : null);
         let tense = mood === 'indicative' ? tags.tense : null;
-        if (tense === 'present' && discriminator === 'pf') tense = 'future';
+        if (tense === 'present' && discriminator === 'pf') {
+          tense = 'future';
+        }
         const gendered = mood === 'conditional' || (mood === 'indicative' && tense === 'past');
         return { ...none, verbForm, number: tags.number, person: tags.person, tense, mood, gender: gendered ? tags.gender : null };
       }

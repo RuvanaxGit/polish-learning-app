@@ -24,7 +24,9 @@ beforeEach(async () => {
 
 async function createUser(email: string): Promise<string> {
   const [row] = await container.db.insert(user).values({ name: 'Test', email, emailVerified: true }).returning({ id: user.id });
-  if (!row) throw new Error('insert failed');
+  if (!row) {
+    throw new Error('insert failed');
+  }
   return row.id;
 }
 

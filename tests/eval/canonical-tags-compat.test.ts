@@ -22,14 +22,18 @@ function incompatibilities(): string[] {
   for (const item of goldenItems) {
     for (const reading of [...(item.required ?? []), ...(item.optional ?? [])]) {
       const pos = reading.pos[0];
-      if (pos !== 'noun' && pos !== 'adj' && pos !== 'verb') continue;
+      if (pos !== 'noun' && pos !== 'adj' && pos !== 'verb') {
+        continue;
+      }
       const discriminators = pos === 'adj' ? [''] as const : reading.discriminators ?? [];
       for (const discriminator of discriminators) {
         for (const entry of reading.tags ?? []) {
           const group: readonly TagSpec[] = Array.isArray(entry) ? entry : [entry as TagSpec];
           // The golden entry is satisfied if any of its alternative specs still fits after canonicalization.
           const ok = group.some(spec => fits(spec, canonicalizeTags(pos, discriminator, { ...none, ...spec })));
-          if (!ok) problems.push(`${item.id} ${reading.lemmas[0] ?? ''} ${discriminator}: ${JSON.stringify(group)}`);
+          if (!ok) {
+            problems.push(`${item.id} ${reading.lemmas[0] ?? ''} ${discriminator}: ${JSON.stringify(group)}`);
+          }
         }
       }
     }

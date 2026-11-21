@@ -28,7 +28,9 @@ describe('lookup canonical-tag migration: golden-set regression', () => {
   it.each(lookupFixtures.map(fixture => [fixture.id, fixture] as const))('%s scores the same before and after canonicalization', (id, fixture) => {
     const refined = lookupPrompt.refine(fixture.output, fixture.input);
     expect(refined.ok).toBe(true);
-    if (!refined.ok) return;
+    if (!refined.ok) {
+      return;
+    }
     const before = scoreLookup(goldenItem(id), outcome(fixture.output));
     const after = scoreLookup(goldenItem(id), outcome(refined.value));
     expect(after).toEqual(before);
@@ -37,7 +39,9 @@ describe('lookup canonical-tag migration: golden-set regression', () => {
   it('changes tag keys where the conventions differ, and only there', () => {
     const changed = lookupFixtures.flatMap((fixture) => {
       const refined = lookupPrompt.refine(fixture.output, fixture.input);
-      if (!refined.ok) return [];
+      if (!refined.ok) {
+        return [];
+      }
       return refined.value.analyses.flatMap((analysis, index) => {
         const raw = fixture.output.analyses[index];
         return raw && JSON.stringify(raw.tags) !== JSON.stringify(analysis.tags) ? [`${fixture.id}:${analysis.form}`] : [];

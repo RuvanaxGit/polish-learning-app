@@ -20,14 +20,18 @@ async function complete<I, O, R>(prompt: PromptDefinition<I, O, R>, input: I) {
     maxOutputTokens: prompt.maxOutputTokens,
     timeoutMs: prompt.timeoutMs,
   });
-  if (result.kind !== 'ok') throw new Error(`fake provider returned ${result.kind}`);
+  if (result.kind !== 'ok') {
+    throw new Error(`fake provider returned ${result.kind}`);
+  }
   return { result, refined: prompt.refine(result.output, input) };
 }
 
 describe('fake provider', () => {
   it('serves the recorded fixture for its exact request', async () => {
     const fixture = lookupFixtures.find(entry => entry.id === 'noun-psa');
-    if (!fixture) throw new Error('fixture missing');
+    if (!fixture) {
+      throw new Error('fixture missing');
+    }
     const { result } = await complete(lookupPrompt, fixture.input);
     expect(result.output).toEqual(fixture.output);
     expect(result.usage?.inputTokens).toBeGreaterThan(0);

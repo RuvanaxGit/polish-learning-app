@@ -70,8 +70,12 @@ function paradigmProblems(lexeme: DetailsLexeme, forms: readonly TaggedForm[]): 
       return has({ case: 'nom', number: 'sg' }) ? [] : ['paradigm_missing_nom_sg'];
     case 'verb': {
       const problems: string[] = [];
-      if (!forms.some(entry => entry.tags.tense === 'present' || entry.tags.tense === 'future')) problems.push('paradigm_missing_nonPast');
-      if (!has({ tense: 'past' })) problems.push('paradigm_missing_past');
+      if (!forms.some(entry => entry.tags.tense === 'present' || entry.tags.tense === 'future')) {
+        problems.push('paradigm_missing_nonPast');
+      }
+      if (!has({ tense: 'past' })) {
+        problems.push('paradigm_missing_past');
+      }
       return problems;
     }
     default:
@@ -81,10 +85,16 @@ function paradigmProblems(lexeme: DetailsLexeme, forms: readonly TaggedForm[]): 
 
 export function checkContent(lexeme: DetailsLexeme, view: DetailsView): ContentCheck {
   const problems: string[] = [];
-  if (view.meanings.length === 0) problems.push('no_meanings');
+  if (view.meanings.length === 0) {
+    problems.push('no_meanings');
+  }
   view.meanings.forEach((meaning, index) => {
-    if (meaning.translation.trim() === '') problems.push(`meaning_${index}_no_translation`);
-    if (distinctExamples(meaning.examples) < 2) problems.push(`meaning_${index}_examples_lt_2`);
+    if (meaning.translation.trim() === '') {
+      problems.push(`meaning_${index}_no_translation`);
+    }
+    if (distinctExamples(meaning.examples) < 2) {
+      problems.push(`meaning_${index}_examples_lt_2`);
+    }
   });
   problems.push(...paradigmProblems(lexeme, view.forms));
 

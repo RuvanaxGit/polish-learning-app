@@ -58,15 +58,23 @@ function present(query: NormalizedText, lookup: StoredLookup, translationsUnavai
 }
 
 function unavailable(error: unknown): TranslationsUnavailable | null {
-  if (error instanceof QuotaExceededError) return { code: 'quota_exceeded', resetsAt: error.resetsAt.toISOString() };
-  if (error instanceof LlmUnavailableError) return { code: 'llm_unavailable' };
-  if (error instanceof LlmFailedError) return { code: 'llm_failed' };
+  if (error instanceof QuotaExceededError) {
+    return { code: 'quota_exceeded', resetsAt: error.resetsAt.toISOString() };
+  }
+  if (error instanceof LlmUnavailableError) {
+    return { code: 'llm_unavailable' };
+  }
+  if (error instanceof LlmFailedError) {
+    return { code: 'llm_failed' };
+  }
   return null;
 }
 
 export function parseLanguage(value: string): TranslationLanguage {
   const parsed = translationLanguageSchema.safeParse(value);
-  if (!parsed.success) throw new ValidationError('Invalid translation language', [{ path: 'translationLanguage', message: 'Unsupported language' }]);
+  if (!parsed.success) {
+    throw new ValidationError('Invalid translation language', [{ path: 'translationLanguage', message: 'Unsupported language' }]);
+  }
   return parsed.data;
 }
 
@@ -91,9 +99,13 @@ export function lookupWord(deps: Readonly<{ repository: DictionaryRepository; ll
   async function warm(query: NormalizedText, lookup: StoredLookup, language: TranslationLanguage, userId: string): Promise<LookupWordResult> {
     const missing = new Map<string, StoredAnalysis>();
     for (const analysis of lookup.analyses) {
-      if (analysis.translation === null) missing.set(analysis.lexeme.id, analysis);
+      if (analysis.translation === null) {
+        missing.set(analysis.lexeme.id, analysis);
+      }
     }
-    if (missing.size === 0) return present(query, lookup, null);
+    if (missing.size === 0) {
+      return present(query, lookup, null);
+    }
 
     // Sorted by natural key, so the same set of lexemes always has the same cache key.
     const lexemes = [...missing.values()].map(analysis => analysis.lexeme).sort(compareLexemeKeys);
@@ -108,10 +120,14 @@ export function lookupWord(deps: Readonly<{ repository: DictionaryRepository; ll
     catch (error) {
       // Cached analyses keep working when translations can't be fetched (US-12).
       const reason = unavailable(error);
-      if (reason === null) throw error;
+      if (reason === null) {
+        throw error;
+      }
       return present(query, lookup, reason);
     }
-    if (result.kind === 'refusal') return present(query, lookup, { code: 'llm_failed' });
+    if (result.kind === 'refusal') {
+      return present(query, lookup, { code: 'llm_failed' });
+    }
 
     const { cacheId, value } = result;
     await repository.saveTranslations(value.items.flatMap((item) => {
@@ -124,7 +140,9 @@ export function lookupWord(deps: Readonly<{ repository: DictionaryRepository; ll
 
   async function cold(query: NormalizedText, revision: number, language: TranslationLanguage, userId: string): Promise<LookupWordResult> {
     const result = await llm.lookup({ key: query.key, language, morphRevision: revision }, { userId });
-    if (result.kind === 'refusal') return { status: 'no_result', reason: 'refused', query };
+    if (result.kind === 'refusal') {
+      return { status: 'no_result', reason: 'refused', query };
+    }
 
     await repository.projectLookup({
       projected: projectLookupOutput(query.key, result.value),
@@ -136,7 +154,9 @@ export function lookupWord(deps: Readonly<{ repository: DictionaryRepository; ll
     });
     const after = await read(query.key, language);
     // Invalidated again while this request ran: the next request regenerates under the new revision.
-    if (after.kind !== 'active') throw new LlmFailedError('projection_stale');
+    if (after.kind !== 'active') {
+      throw new LlmFailedError('projection_stale');
+    }
     // No second (short_translation) call here: missing translations stay null (D-36).
     return present(query, after.lookup, null);
   }
@@ -144,8 +164,12 @@ export function lookupWord(deps: Readonly<{ repository: DictionaryRepository; ll
   return async (input: LookupWordInput): Promise<LookupWordResult> => {
     const language = parseLanguage(input.translationLanguage);
     const check = checkQuery(input.query);
-    if (check.kind === 'invalid') throw new ValidationError('Invalid query', [{ path: 'q', message: 'Enter 1 to 100 characters' }]);
-    if (check.kind === 'not_a_candidate') return { status: 'no_result', reason: 'not_a_candidate', query: check.query };
+    if (check.kind === 'invalid') {
+      throw new ValidationError('Invalid query', [{ path: 'q', message: 'Enter 1 to 100 characters' }]);
+    }
+    if (check.kind === 'not_a_candidate') {
+      return { status: 'no_result', reason: 'not_a_candidate', query: check.query };
+    }
 
     const stored = await read(check.query.key, language);
     return stored.kind === 'active'

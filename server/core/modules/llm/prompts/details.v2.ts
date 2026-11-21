@@ -187,11 +187,15 @@ function refineMeanings(meanings: readonly ModelMeaning[], out: Collector): Deta
     out.fail('no_meanings', 'incomplete');
     return [];
   }
-  if (meanings.length > DETAILS_MAX_MEANINGS) out.warn('meanings_truncated');
+  if (meanings.length > DETAILS_MAX_MEANINGS) {
+    out.warn('meanings_truncated');
+  }
 
   return meanings.slice(0, DETAILS_MAX_MEANINGS).map((meaning, index) => {
     const translation = cleanText(meaning.translation, MAX_TEXT);
-    if (translation === null) out.fail(`meaning_${index}_invalid_translation`, 'incomplete');
+    if (translation === null) {
+      out.fail(`meaning_${index}_invalid_translation`, 'incomplete');
+    }
 
     const seen = new Set<string>();
     const examples = meaning.examples.flatMap((example, exampleIndex) => {
@@ -208,13 +212,19 @@ function refineMeanings(meanings: readonly ModelMeaning[], out: Collector): Deta
       seen.add(textKey(pl));
       return [{ pl, translation: exampleTranslation }];
     });
-    if (examples.length < DETAILS_MIN_EXAMPLES) out.fail(`meaning_${index}_examples_lt_${DETAILS_MIN_EXAMPLES}`, 'incomplete');
-    if (examples.length > DETAILS_MAX_EXAMPLES) out.warn(`meaning_${index}_examples_truncated`);
+    if (examples.length < DETAILS_MIN_EXAMPLES) {
+      out.fail(`meaning_${index}_examples_lt_${DETAILS_MIN_EXAMPLES}`, 'incomplete');
+    }
+    if (examples.length > DETAILS_MAX_EXAMPLES) {
+      out.warn(`meaning_${index}_examples_truncated`);
+    }
 
     let explanation: string | null = null;
     if (meaning.explanation !== null && meaning.explanation.trim() !== '') {
       explanation = cleanText(meaning.explanation, MAX_EXPLANATION);
-      if (explanation === null) out.warn(`meaning_${index}_explanation_dropped`);
+      if (explanation === null) {
+        out.warn(`meaning_${index}_explanation_dropped`);
+      }
     }
 
     return { translation: translation ?? '', examples: examples.slice(0, DETAILS_MAX_EXAMPLES), explanation, register: meaning.register };
@@ -225,10 +235,16 @@ const REFLEXIVE = /^się\s+|\s+się$/gu;
 
 /** One model cell → a contract cell (canonical form first; empty when absent). */
 function cell(value: string | null, stripReflexive = false): ParadigmCell {
-  if (value === null) return [];
+  if (value === null) {
+    return [];
+  }
   let cleaned = cleanText(value, MAX_PARADIGM_FORM_LENGTH);
-  if (cleaned !== null && stripReflexive) cleaned = cleanText(cleaned.replace(REFLEXIVE, ''), MAX_PARADIGM_FORM_LENGTH);
-  if (cleaned === null || PLACEHOLDERS.has(cleaned.toLowerCase())) return [];
+  if (cleaned !== null && stripReflexive) {
+    cleaned = cleanText(cleaned.replace(REFLEXIVE, ''), MAX_PARADIGM_FORM_LENGTH);
+  }
+  if (cleaned === null || PLACEHOLDERS.has(cleaned.toLowerCase())) {
+    return [];
+  }
   return [cleaned];
 }
 
@@ -240,7 +256,9 @@ const same = (a: ParadigmCell, b: ParadigmCell) => a.length > 0 && b.length > 0 
 
 /** Exceptionless syncretisms, checked as warnings only (they flag likely model errors for review). */
 function checkSyncretism(out: Collector, name: string, a: ParadigmCell, b: ParadigmCell): void {
-  if (a.length > 0 && b.length > 0 && !same(a, b)) out.warn(`syncretism_${name}`);
+  if (a.length > 0 && b.length > 0 && !same(a, b)) {
+    out.warn(`syncretism_${name}`);
+  }
 }
 
 function notesOf(notes: string | null): string | null {
@@ -263,26 +281,46 @@ function refineNoun(output: DetailsNounModelOutput, input: DetailsV2PromptInput)
 
   let pluralAgreement = output.pluralAgreement;
   if (pluralOnly) {
-    if (caseSlots.some(slot => sg[slot].length > 0)) out.warn('pt_singular_dropped');
+    if (caseSlots.some(slot => sg[slot].length > 0)) {
+      out.warn('pt_singular_dropped');
+    }
     sg = cells({ nom: null, gen: null, dat: null, acc: null, inst: null, loc: null, voc: null }, caseSlots);
     // D-41: only non-virile agreement is supported; virile pluralia tantum get no gender, never a guess.
-    if (pluralAgreement === null) out.warn('pt_agreement_missing');
-    if (pluralAgreement === 'vir') out.warn('pt_virile_unsupported');
+    if (pluralAgreement === null) {
+      out.warn('pt_agreement_missing');
+    }
+    if (pluralAgreement === 'vir') {
+      out.warn('pt_virile_unsupported');
+    }
   }
   else {
-    if (pluralAgreement !== null) out.warn('plural_agreement_ignored');
+    if (pluralAgreement !== null) {
+      out.warn('plural_agreement_ignored');
+    }
     pluralAgreement = null;
   }
 
   const nominative = pluralOnly ? pl.nom : sg.nom;
-  if (nominative.length === 0) out.fail(pluralOnly ? 'paradigm_missing_pl_nom' : 'paradigm_missing_sg_nom', 'incomplete');
-  else if (textKey(nominative[0] ?? '') !== lemmaKey(input.lemma)) out.warn('paradigm_nom_differs_from_lemma');
+  if (nominative.length === 0) {
+    out.fail(pluralOnly ? 'paradigm_missing_pl_nom' : 'paradigm_missing_sg_nom', 'incomplete');
+  }
+  else if (textKey(nominative[0] ?? '') !== lemmaKey(input.lemma)) {
+    out.warn('paradigm_nom_differs_from_lemma');
+  }
 
   const gender = input.discriminator;
-  if (gender === 'm1' || gender === 'm2') checkSyncretism(out, 'sg_acc_gen', sg.acc, sg.gen);
-  if (gender === 'm3' || gender === 'n') checkSyncretism(out, 'sg_acc_nom', sg.acc, sg.nom);
-  if (gender === 'm1') checkSyncretism(out, 'pl_acc_gen', pl.acc, pl.gen);
-  else if (pluralAgreement !== 'vir') checkSyncretism(out, 'pl_acc_nom', pl.acc, pl.nom);
+  if (gender === 'm1' || gender === 'm2') {
+    checkSyncretism(out, 'sg_acc_gen', sg.acc, sg.gen);
+  }
+  if (gender === 'm3' || gender === 'n') {
+    checkSyncretism(out, 'sg_acc_nom', sg.acc, sg.nom);
+  }
+  if (gender === 'm1') {
+    checkSyncretism(out, 'pl_acc_gen', pl.acc, pl.gen);
+  }
+  else if (pluralAgreement !== 'vir') {
+    checkSyncretism(out, 'pl_acc_nom', pl.acc, pl.nom);
+  }
 
   const paradigm: NounParadigm = { kind: 'noun', pluralAgreement, sg, pl };
   return out.result(() => ({ meanings, paradigm, aspectPartner: null, notes: notesOf(output.notes) }));
@@ -304,8 +342,12 @@ function refineAdjective(output: DetailsAdjectiveModelOutput, input: DetailsV2Pr
     superlative: cell(output.superlative),
   };
 
-  if (paradigm.sgM.nom.length === 0) out.fail('paradigm_missing_sgM_nom', 'incomplete');
-  else if (textKey(paradigm.sgM.nom[0] ?? '') !== lemmaKey(input.lemma)) out.warn('paradigm_nom_differs_from_lemma');
+  if (paradigm.sgM.nom.length === 0) {
+    out.fail('paradigm_missing_sgM_nom', 'incomplete');
+  }
+  else if (textKey(paradigm.sgM.nom[0] ?? '') !== lemmaKey(input.lemma)) {
+    out.warn('paradigm_nom_differs_from_lemma');
+  }
 
   checkSyncretism(out, 'sgM_accAnim_gen', paradigm.sgM.accAnim, paradigm.sgM.gen);
   checkSyncretism(out, 'sgM_accInan_nom', paradigm.sgM.accInan, paradigm.sgM.nom);
@@ -320,7 +362,9 @@ function refineAdjective(output: DetailsAdjectiveModelOutput, input: DetailsV2Pr
     && textKey(superlative) !== `naj${textKey(comparative)}`) {
     out.fail('superlative_mismatch', 'invalid');
   }
-  if ((comparative === undefined) !== (superlative === undefined)) out.warn('comparison_incomplete');
+  if ((comparative === undefined) !== (superlative === undefined)) {
+    out.warn('comparison_incomplete');
+  }
 
   return out.result(() => ({ meanings, paradigm, aspectPartner: null, notes: notesOf(output.notes) }));
 }
@@ -336,8 +380,12 @@ function refineVerb(output: DetailsVerbModelOutput, input: DetailsV2PromptInput)
     past: cells(output.past, pastSlots, true),
     imperative: cells(output.imperative, imperativeSlots, true),
   };
-  if (nonPastSlots.every(slot => paradigm.nonPast[slot].length === 0)) out.fail('paradigm_missing_nonPast', 'incomplete');
-  if (pastSlots.every(slot => paradigm.past[slot].length === 0)) out.fail('paradigm_missing_past', 'incomplete');
+  if (nonPastSlots.every(slot => paradigm.nonPast[slot].length === 0)) {
+    out.fail('paradigm_missing_nonPast', 'incomplete');
+  }
+  if (pastSlots.every(slot => paradigm.past[slot].length === 0)) {
+    out.fail('paradigm_missing_past', 'incomplete');
+  }
 
   let aspectPartner = output.aspectPartner === null ? null : cleanText(output.aspectPartner, 100);
   if (aspectPartner !== null && textKey(aspectPartner) === textKey(input.lemma)) {
@@ -354,13 +402,19 @@ function refineOther(output: DetailsOtherModelOutput): RefineResult<Details> {
   const seen = new Set<string>();
   const forms = output.forms.flatMap((entry) => {
     const form = cleanText(entry.form, MAX_PARADIGM_FORM_LENGTH);
-    if (form === null) return [];
+    if (form === null) {
+      return [];
+    }
     const identity = `${textKey(form)}|${buildTagKey(entry.tags)}`;
-    if (seen.has(identity)) return [];
+    if (seen.has(identity)) {
+      return [];
+    }
     seen.add(identity);
     return [{ form, tags: entry.tags }];
   });
-  if (forms.length > MAX_LIST_FORMS) out.warn('forms_truncated');
+  if (forms.length > MAX_LIST_FORMS) {
+    out.warn('forms_truncated');
+  }
   return out.result(() => ({ meanings, paradigm: { kind: 'list', forms: forms.slice(0, MAX_LIST_FORMS) }, aspectPartner: null, notes: notesOf(output.notes) }));
 }
 

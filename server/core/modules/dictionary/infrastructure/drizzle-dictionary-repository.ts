@@ -13,12 +13,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 function asPos(value: string): PartOfSpeech {
-  if (!(partsOfSpeech as readonly string[]).includes(value)) throw new Error('Unexpected pos in lexemes');
+  if (!(partsOfSpeech as readonly string[]).includes(value)) {
+    throw new Error('Unexpected pos in lexemes');
+  }
   return value as PartOfSpeech;
 }
 
 function asDiscriminator(value: string): Discriminator {
-  if (!(discriminators as readonly string[]).includes(value)) throw new Error('Unexpected discriminator in lexemes');
+  if (!(discriminators as readonly string[]).includes(value)) {
+    throw new Error('Unexpected discriminator in lexemes');
+  }
   return value as Discriminator;
 }
 
@@ -35,18 +39,24 @@ function lexemeMatch(keys: readonly LexemeKey[]): SQL | undefined {
 async function writeAnalyses(tx: Transaction, lookupId: string, projected: ProjectedLookup, source: Readonly<{ version: string }>): Promise<Map<string, string>> {
   const lexemeIds = new Map<string, string>();
   const uniqueLexemes = [...new Map(projected.analyses.map(analysis => [lexemeKeyString(analysis.lexeme), analysis.lexeme])).values()].sort(compareLexemeKeys);
-  if (uniqueLexemes.length === 0) return lexemeIds;
+  if (uniqueLexemes.length === 0) {
+    return lexemeIds;
+  }
 
   await tx.insert(lexemes)
     .values(uniqueLexemes.map(lexeme => ({ lemma: lexeme.lemma, lemmaKey: lexeme.lemmaKey, pos: lexeme.pos, discriminator: lexeme.discriminator, source: 'llm', sourceVersion: source.version })))
     .onConflictDoNothing({ target: [lexemes.lemmaKey, lexemes.pos, lexemes.discriminator] });
   const lexemeRows = await tx.select({ id: lexemes.id, lemmaKey: lexemes.lemmaKey, pos: lexemes.pos, discriminator: lexemes.discriminator })
     .from(lexemes).where(lexemeMatch(uniqueLexemes));
-  for (const row of lexemeRows) lexemeIds.set(lexemeKeyString({ lemmaKey: row.lemmaKey, pos: asPos(row.pos), discriminator: asDiscriminator(row.discriminator) }), row.id);
+  for (const row of lexemeRows) {
+    lexemeIds.set(lexemeKeyString({ lemmaKey: row.lemmaKey, pos: asPos(row.pos), discriminator: asDiscriminator(row.discriminator) }), row.id);
+  }
 
   const forms = projected.analyses.map((analysis) => {
     const lexemeId = lexemeIds.get(lexemeKeyString(analysis.lexeme));
-    if (!lexemeId) throw new Error('lexeme missing after upsert');
+    if (!lexemeId) {
+      throw new Error('lexeme missing after upsert');
+    }
     return { rank: analysis.rank, lexemeId, form: analysis.form };
   });
   const sortedForms = [...forms].sort((a, b) => `${a.lexemeId}|${a.form.formKey}|${a.form.tagKey}` < `${b.lexemeId}|${b.form.formKey}|${b.form.tagKey}` ? -1 : 1);
@@ -60,7 +70,9 @@ async function writeAnalyses(tx: Transaction, lookupId: string, projected: Proje
 
   await tx.insert(morphLookupResults).values(forms.map((entry) => {
     const wordFormId = formIds.get(`${entry.lexemeId}|${entry.form.tagKey}`);
-    if (!wordFormId) throw new Error('word form missing after upsert');
+    if (!wordFormId) {
+      throw new Error('word form missing after upsert');
+    }
     return { morphLookupId: lookupId, rank: entry.rank, wordFormId };
   }));
   return lexemeIds;
@@ -68,7 +80,9 @@ async function writeAnalyses(tx: Transaction, lookupId: string, projected: Proje
 
 /** Insert-if-absent: never overwrites a stored translation or a tombstone (I3; R2-3 path 2). */
 async function insertMissingTranslations(tx: Transaction, rows: readonly Readonly<{ lexemeId: string; language: string; text: string; version: string; llmCacheId: string }>[]): Promise<void> {
-  if (rows.length === 0) return;
+  if (rows.length === 0) {
+    return;
+  }
   const sorted = [...rows].sort((a, b) => (a.lexemeId < b.lexemeId ? -1 : 1));
   await tx.insert(lexemeTranslations)
     .values(sorted.map(row => ({ lexemeId: row.lexemeId, language: row.language, shortTranslation: row.text, source: 'llm', sourceVersion: row.version, llmCacheId: row.llmCacheId })))
@@ -81,9 +95,13 @@ export function createDrizzleDictionaryRepository(db: Database): DictionaryRepos
       const [lookup] = await db.select().from(morphLookups)
         .where(and(eq(morphLookups.formKey, formKey), eq(morphLookups.provider, provider), eq(morphLookups.providerVersion, providerVersion)))
         .limit(1);
-      if (!lookup) return { kind: 'missing', revision: 0 };
+      if (!lookup) {
+        return { kind: 'missing', revision: 0 };
+      }
       // A tombstone is treated as missing; it is regenerated at its revision (R2-3).
-      if (lookup.invalidatedAt !== null) return { kind: 'missing', revision: lookup.revision };
+      if (lookup.invalidatedAt !== null) {
+        return { kind: 'missing', revision: lookup.revision };
+      }
 
       const rows = await db.select({
         rank: morphLookupResults.rank,
@@ -157,7 +175,9 @@ export function createDrizzleDictionaryRepository(db: Database): DictionaryRepos
           const firstTranslation = new Map<string, string>();
           for (const analysis of projected.analyses) {
             const id = lexemeIds.get(lexemeKeyString(analysis.lexeme));
-            if (id && !firstTranslation.has(id)) firstTranslation.set(id, analysis.translation);
+            if (id && !firstTranslation.has(id)) {
+              firstTranslation.set(id, analysis.translation);
+            }
           }
           await insertMissingTranslations(tx, [...firstTranslation].map(([lexemeId, text]) => ({ lexemeId, language: input.language, text, version: input.providerVersion, llmCacheId: input.llmCacheId })));
           return 'adopted';
@@ -167,7 +187,9 @@ export function createDrizzleDictionaryRepository(db: Database): DictionaryRepos
         //    output's revision was generated against; otherwise it is stale.
         const [current] = await tx.select({ id: morphLookups.id, revision: morphLookups.revision, invalidatedAt: morphLookups.invalidatedAt })
           .from(morphLookups).where(identity).limit(1);
-        if (!current || current.invalidatedAt !== null || current.revision !== input.revision) return 'stale';
+        if (!current || current.invalidatedAt !== null || current.revision !== input.revision) {
+          return 'stale';
+        }
 
         // I2: translations only, for lexemes of the adopted set (natural-key match), insert-if-absent.
         const adopted = await tx.selectDistinct({ id: lexemes.id, lemmaKey: lexemes.lemmaKey, pos: lexemes.pos, discriminator: lexemes.discriminator })
@@ -179,7 +201,9 @@ export function createDrizzleDictionaryRepository(db: Database): DictionaryRepos
         const contributions = new Map<string, string>();
         for (const analysis of projected.analyses) {
           const id = adoptedIds.get(lexemeKeyString(analysis.lexeme));
-          if (id && !contributions.has(id)) contributions.set(id, analysis.translation);
+          if (id && !contributions.has(id)) {
+            contributions.set(id, analysis.translation);
+          }
         }
         await insertMissingTranslations(tx, [...contributions].map(([lexemeId, text]) => ({ lexemeId, language: input.language, text, version: input.providerVersion, llmCacheId: input.llmCacheId })));
         return 'contributed';
@@ -206,19 +230,25 @@ export function createDrizzleDictionaryRepository(db: Database): DictionaryRepos
     },
 
     async findLexeme(id): Promise<StoredLexeme | null> {
-      if (!UUID.test(id)) return null;
+      if (!UUID.test(id)) {
+        return null;
+      }
       const [row] = await db.select().from(lexemes).where(eq(lexemes.id, id)).limit(1);
       return row ? { id: row.id, lemma: row.lemma, lemmaKey: row.lemmaKey, pos: asPos(row.pos), discriminator: asDiscriminator(row.discriminator) } : null;
     },
 
     async wordFormExists(id) {
-      if (!UUID.test(id)) return false;
+      if (!UUID.test(id)) {
+        return false;
+      }
       const [row] = await db.select({ id: wordForms.id }).from(wordForms).where(eq(wordForms.id, id)).limit(1);
       return row !== undefined;
     },
 
     async translationExists(lexemeId, language) {
-      if (!UUID.test(lexemeId)) return false;
+      if (!UUID.test(lexemeId)) {
+        return false;
+      }
       const [row] = await db.select({ lexemeId: lexemeTranslations.lexemeId }).from(lexemeTranslations)
         .where(and(eq(lexemeTranslations.lexemeId, lexemeId), eq(lexemeTranslations.language, language), isNull(lexemeTranslations.invalidatedAt)))
         .limit(1);
@@ -234,7 +264,9 @@ export function createDrizzleDictionaryRepository(db: Database): DictionaryRepos
     },
 
     async invalidateTranslation(lexemeId, language) {
-      if (!UUID.test(lexemeId)) return null;
+      if (!UUID.test(lexemeId)) {
+        return null;
+      }
       const [row] = await db.update(lexemeTranslations)
         .set({ invalidatedAt: sql`now()`, revision: sql`${lexemeTranslations.revision} + 1`, updatedAt: sql`now()` })
         .where(and(eq(lexemeTranslations.lexemeId, lexemeId), eq(lexemeTranslations.language, language), isNull(lexemeTranslations.invalidatedAt)))

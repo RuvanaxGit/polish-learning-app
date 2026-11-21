@@ -73,7 +73,9 @@ describe('deriveConditional', () => {
   it('never doubles "by": the suffix is the whole conditional marker', () => {
     const conditional = deriveConditional(pastOf(MIEC_PAST));
     for (const slot of pastSlots) {
-      for (const form of conditional[slot]) expect(form).not.toMatch(/byby/u);
+      for (const form of conditional[slot]) {
+        expect(form).not.toMatch(/byby/u);
+      }
     }
   });
 

@@ -19,14 +19,18 @@ export function createSingleFlight<T>(): SingleFlight<T> {
   return {
     async join(key, run) {
       const existing = inFlight.get(key);
-      if (existing) return { outcome: await existing, role: 'follower' };
+      if (existing) {
+        return { outcome: await existing, role: 'follower' };
+      }
       const leader = run();
       inFlight.set(key, leader);
       try {
         return { outcome: await leader, role: 'leader' };
       }
       finally {
-        if (inFlight.get(key) === leader) inFlight.delete(key);
+        if (inFlight.get(key) === leader) {
+          inFlight.delete(key);
+        }
       }
     },
     size: () => inFlight.size,

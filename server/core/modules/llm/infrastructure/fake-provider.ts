@@ -31,7 +31,9 @@ const parsePayload = (input: string): unknown => JSON.parse(input) as unknown;
 
 function recordedOutputs(): Map<string, unknown> {
   const outputs = new Map<string, unknown>();
-  for (const fixture of lookupFixtures) outputs.set(requestKey(lookupPrompt.schemaName, parsePayload(lookupPrompt.toModelInput(fixture.input))), fixture.output);
+  for (const fixture of lookupFixtures) {
+    outputs.set(requestKey(lookupPrompt.schemaName, parsePayload(lookupPrompt.toModelInput(fixture.input))), fixture.output);
+  }
   for (const fixture of shortTranslationFixtures) {
     outputs.set(requestKey(shortTranslationPrompt.schemaName, parsePayload(shortTranslationPrompt.toModelInput(fixture.input))), fixture.output);
   }

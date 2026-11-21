@@ -15,10 +15,16 @@ function base64url(value: object): string {
 }
 
 async function readFormBody(input: RequestInfo | URL, init: RequestInit | undefined): Promise<URLSearchParams> {
-  if (input instanceof Request) return new URLSearchParams(await input.text());
+  if (input instanceof Request) {
+    return new URLSearchParams(await input.text());
+  }
   const body = init?.body;
-  if (typeof body === 'string') return new URLSearchParams(body);
-  if (body instanceof URLSearchParams) return body;
+  if (typeof body === 'string') {
+    return new URLSearchParams(body);
+  }
+  if (body instanceof URLSearchParams) {
+    return body;
+  }
   return new URLSearchParams();
 }
 
@@ -39,7 +45,9 @@ export function installFakeGoogle() {
     const code = (await readFormBody(input, init)).get('code') ?? '';
     const profile = profilesByCode.get(code);
     profilesByCode.delete(code); // authorization codes are single-use
-    if (!profile) return Response.json({ error: 'invalid_grant' }, { status: 400 });
+    if (!profile) {
+      return Response.json({ error: 'invalid_grant' }, { status: 400 });
+    }
 
     const now = Math.floor(Date.now() / 1000);
     const idToken = [

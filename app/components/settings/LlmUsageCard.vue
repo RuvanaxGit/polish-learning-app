@@ -96,14 +96,22 @@ const idPrefix = useId();
 const state = ref<State>({ kind: 'loading' });
 
 function status(bucket: BucketUsage, tokens: LlmUsageResponse['tokens']): string | null {
-  if (bucket.available) return null;
-  if (bucket.used >= bucket.limit) return t.settings.usage.limitReached;
-  if (tokens.used >= tokens.limit) return t.settings.usage.tokensReached;
+  if (bucket.available) {
+    return null;
+  }
+  if (bucket.used >= bucket.limit) {
+    return t.settings.usage.limitReached;
+  }
+  if (tokens.used >= tokens.limit) {
+    return t.settings.usage.tokensReached;
+  }
   return t.settings.usage.unavailable;
 }
 
 const rows = computed(() => {
-  if (state.value.kind !== 'ready') return [];
+  if (state.value.kind !== 'ready') {
+    return [];
+  }
   const { lookups, details, tokens } = state.value.usage;
   return [
     { key: 'lookups', label: t.settings.usage.lookups, used: lookups.used, limit: lookups.limit, status: status(lookups, tokens) },

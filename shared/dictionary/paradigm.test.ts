@@ -186,7 +186,9 @@ describe('paradigmToWordForms: invariants', () => {
   ];
 
   it('every sample paradigm is a valid contract value', () => {
-    for (const [, , paradigm] of samples) expect(paradigmSchema.safeParse(paradigm).success).toBe(true);
+    for (const [, , paradigm] of samples) {
+      expect(paradigmSchema.safeParse(paradigm).success).toBe(true);
+    }
   });
 
   it('every entry has valid tags in canonical form, and no (form, tags) pair repeats', () => {

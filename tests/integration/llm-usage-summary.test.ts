@@ -36,7 +36,9 @@ async function users(count: number): Promise<string[]> {
   const ids: string[] = [];
   for (let index = 0; index < count; index++) {
     const result = await db.execute<{ id: string }>(sql`INSERT INTO "user" (name, email) VALUES ('Test', ${`usage${index}@example.com`}) RETURNING id`);
-    if (!result.rows[0]) throw new Error('insert failed');
+    if (!result.rows[0]) {
+      throw new Error('insert failed');
+    }
     ids.push(result.rows[0].id);
   }
   return ids;

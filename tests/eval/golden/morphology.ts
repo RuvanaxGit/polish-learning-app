@@ -253,6 +253,8 @@ export const llmBoundItems: readonly GoldenItem[] = goldenItems.filter(item => !
 
 export function goldenItem(id: string): GoldenItem {
   const item = goldenItems.find(candidate => candidate.id === id);
-  if (!item) throw new Error(`Unknown golden item ${id}`);
+  if (!item) {
+    throw new Error(`Unknown golden item ${id}`);
+  }
   return item;
 }

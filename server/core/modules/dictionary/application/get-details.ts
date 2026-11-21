@@ -25,13 +25,17 @@ export function getDetails(deps: Readonly<{ repository: DictionaryRepository; ll
   return async (input: GetDetailsInput): Promise<GetDetailsResult> => {
     const language = parseLanguage(input.translationLanguage);
     const lexeme = await deps.repository.findLexeme(input.lexemeId);
-    if (!lexeme) throw new NotFoundError('lexeme not found');
+    if (!lexeme) {
+      throw new NotFoundError('lexeme not found');
+    }
 
     const result = await deps.llm.details(
       { lemma: lexeme.lemmaKey, pos: lexeme.pos, discriminator: lexeme.discriminator, language },
       { userId: input.userId },
     );
-    if (result.kind === 'refusal') return { status: 'refused', lexeme, cacheId: result.cacheId };
+    if (result.kind === 'refusal') {
+      return { status: 'refused', lexeme, cacheId: result.cacheId };
+    }
     return { status: 'ok', lexeme, details: result.value, source: result.source, cacheId: result.cacheId };
   };
 }

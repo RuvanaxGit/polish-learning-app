@@ -79,7 +79,9 @@ describe('toApiErrorResponse', () => {
       new LlmFailedError(),
       new Error('boom'),
     ];
-    for (const error of errors) expect(apiErrorSchema.safeParse(toApiErrorResponse(error).body).success).toBe(true);
+    for (const error of errors) {
+      expect(apiErrorSchema.safeParse(toApiErrorResponse(error).body).success).toBe(true);
+    }
     // Backward compatible: bodies without resetsAt (all existing responses) still parse.
     expect(apiErrorSchema.safeParse({ error: { code: 'not_found', message: 'Not found' } }).success).toBe(true);
     expect(apiErrorSchema.safeParse({ error: { code: 'quota_exceeded', message: 'x', resetsAt: 'tomorrow' } }).success).toBe(false);

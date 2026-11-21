@@ -3,7 +3,9 @@ import { checkMutationRequest, isGuardedRequest } from '../core/auth/request-gua
 // CSRF protection for our own mutating /api routes (ARCHITECTURE.md section 8.8).
 // Reads headers only, never the body, and skips /api/auth/* (Better Auth checks those).
 export default defineEventHandler(async (event) => {
-  if (!isGuardedRequest(event.method, event.path)) return;
+  if (!isGuardedRequest(event.method, event.path)) {
+    return;
+  }
 
   const context = await useContainer().auth.$context;
   const contentLength = Number(getRequestHeader(event, 'content-length') ?? '0');

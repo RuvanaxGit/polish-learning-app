@@ -12,7 +12,11 @@ export type PreparedSearchQuery
  */
 export function prepareSearchQuery(raw: string): PreparedSearchQuery {
   const query = raw.normalize('NFC').trim().replace(/\s+/gu, ' ');
-  if (query === '') return { ok: false, reason: 'empty' };
-  if ([...query].length > LOOKUP_QUERY_MAX_CODE_POINTS) return { ok: false, reason: 'too_long' };
+  if (query === '') {
+    return { ok: false, reason: 'empty' };
+  }
+  if ([...query].length > LOOKUP_QUERY_MAX_CODE_POINTS) {
+    return { ok: false, reason: 'too_long' };
+  }
   return { ok: true, query };
 }

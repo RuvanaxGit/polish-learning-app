@@ -45,9 +45,15 @@ export function chargeFor(outcome: CallOutcome, estimate: Estimate, price: Model
   const zero: Charge = { chargedTokens: 0, chargedCostMicroUsd: 0, basis: 'zero' };
   const byEstimate: Charge = { chargedTokens: estimate.tokens, chargedCostMicroUsd: estimate.costMicroUsd, basis: 'estimate' };
 
-  if (outcome.kind === 'error' && (outcome.error === 'insufficient_quota' || outcome.error === 'auth')) return zero;
-  if (outcome.usage) return actual(outcome.usage, price) ?? byEstimate;
-  if (outcome.kind === 'error' && (outcome.error === 'rate_limited' || outcome.error === 'bad_request')) return zero;
+  if (outcome.kind === 'error' && (outcome.error === 'insufficient_quota' || outcome.error === 'auth')) {
+    return zero;
+  }
+  if (outcome.usage) {
+    return actual(outcome.usage, price) ?? byEstimate;
+  }
+  if (outcome.kind === 'error' && (outcome.error === 'rate_limited' || outcome.error === 'bad_request')) {
+    return zero;
+  }
   return byEstimate;
 }
 

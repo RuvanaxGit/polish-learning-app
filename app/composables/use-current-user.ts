@@ -17,7 +17,9 @@ export function useCurrentUser() {
   }
 
   function setSettings(settings: Settings): void {
-    if (me.value) me.value = { ...me.value, settings };
+    if (me.value) {
+      me.value = { ...me.value, settings };
+    }
   }
 
   function clear(): void {
@@ -35,7 +37,9 @@ async function fetchMe(): Promise<MeResponse | null> {
     const event = useRequestEvent();
     const response = await $fetch.raw('/api/me', { headers: useRequestHeaders(['cookie']), ignoreResponseError: true });
     if (event) {
-      for (const cookie of response.headers.getSetCookie()) appendResponseHeader(event, 'set-cookie', cookie);
+      for (const cookie of response.headers.getSetCookie()) {
+        appendResponseHeader(event, 'set-cookie', cookie);
+      }
     }
     return response.status === 200 ? meResponseSchema.parse(response._data) : null;
   }
@@ -44,7 +48,9 @@ async function fetchMe(): Promise<MeResponse | null> {
     return meResponseSchema.parse(await $fetch('/api/me'));
   }
   catch (error) {
-    if (fetchErrorDetails(error)?.statusCode === 401) return null;
+    if (fetchErrorDetails(error)?.statusCode === 401) {
+      return null;
+    }
     throw error;
   }
 }

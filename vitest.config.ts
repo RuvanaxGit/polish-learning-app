@@ -3,7 +3,9 @@ import { defineConfig } from 'vitest/config';
 
 // Vitest only exposes VITE_* variables by itself. Variables already set in
 // the environment take precedence over the file.
-if (existsSync('.env')) process.loadEnvFile('.env');
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
 
 export default defineConfig({
   test: {

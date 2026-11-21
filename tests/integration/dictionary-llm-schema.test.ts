@@ -45,7 +45,9 @@ const FOREIGN_KEY = '23503';
 async function one<T>(statement: SQL): Promise<T> {
   const result = await db.execute<Record<string, unknown>>(statement);
   const row = result.rows[0];
-  if (!row) throw new Error('no row');
+  if (!row) {
+    throw new Error('no row');
+  }
   return row as T;
 }
 
@@ -131,8 +133,12 @@ describe('lexemes', () => {
     }
     expect(await failure(sql`INSERT INTO lexemes (lemma, lemma_key, pos, source, source_version) VALUES ('x', 'x', 'adverb', 'llm', 'v')`))
       .toEqual({ code: CHECK, constraint: 'lexemes_pos' });
-    for (const discriminator of ['m1', 'm2', 'm3', 'f', 'n', 'pt']) await lexeme(`noun${discriminator}`, 'noun', discriminator);
-    for (const discriminator of ['impf', 'pf', 'biasp']) await lexeme(`verb${discriminator}`, 'verb', discriminator);
+    for (const discriminator of ['m1', 'm2', 'm3', 'f', 'n', 'pt']) {
+      await lexeme(`noun${discriminator}`, 'noun', discriminator);
+    }
+    for (const discriminator of ['impf', 'pf', 'biasp']) {
+      await lexeme(`verb${discriminator}`, 'verb', discriminator);
+    }
     expect(await count('lexemes')).toBe(9);
   });
 

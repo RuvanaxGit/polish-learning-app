@@ -29,8 +29,12 @@ function isPlainObject(value: object): value is Record<string, unknown> {
 }
 
 function describe(value: unknown): string {
-  if (value === null) return 'null';
-  if (typeof value !== 'object') return typeof value;
+  if (value === null) {
+    return 'null';
+  }
+  if (typeof value !== 'object') {
+    return typeof value;
+  }
   const constructorName = (Object.getPrototypeOf(value) as { constructor?: { name?: string } } | null)?.constructor?.name;
   return constructorName ?? 'object';
 }
@@ -41,20 +45,30 @@ function serialize(value: unknown, path: string, ancestors: Set<object>): string
     case 'boolean':
       return JSON.stringify(value);
     case 'number':
-      if (!Number.isFinite(value)) throw new CanonicalJsonError(`Non-finite number at ${path}`);
+      if (!Number.isFinite(value)) {
+        throw new CanonicalJsonError(`Non-finite number at ${path}`);
+      }
       return JSON.stringify(value);
     case 'object': {
-      if (value === null) return 'null';
-      if (ancestors.has(value)) throw new CanonicalJsonError(`Circular reference at ${path}`);
+      if (value === null) {
+        return 'null';
+      }
+      if (ancestors.has(value)) {
+        throw new CanonicalJsonError(`Circular reference at ${path}`);
+      }
       ancestors.add(value);
       try {
         if (Array.isArray(value)) {
           return `[${value.map((element: unknown, index) => {
-            if (element === undefined) throw new CanonicalJsonError(`undefined at ${path}[${index}]`);
+            if (element === undefined) {
+              throw new CanonicalJsonError(`undefined at ${path}[${index}]`);
+            }
             return serialize(element, `${path}[${index}]`, ancestors);
           }).join(',')}]`;
         }
-        if (!isPlainObject(value)) throw new CanonicalJsonError(`Unsupported ${describe(value)} at ${path}`);
+        if (!isPlainObject(value)) {
+          throw new CanonicalJsonError(`Unsupported ${describe(value)} at ${path}`);
+        }
         const members = Object.keys(value)
           .sort()
           .filter(key => value[key] !== undefined)
@@ -72,6 +86,8 @@ function serialize(value: unknown, path: string, ancestors: Set<object>): string
 
 /** Serializes a JSON-compatible value with recursively sorted object keys. */
 export function canonicalJson(value: unknown): string {
-  if (value === undefined) throw new CanonicalJsonError('undefined at $');
+  if (value === undefined) {
+    throw new CanonicalJsonError('undefined at $');
+  }
   return serialize(value, '$', new Set());
 }

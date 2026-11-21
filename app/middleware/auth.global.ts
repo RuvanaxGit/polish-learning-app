@@ -4,9 +4,15 @@ const PUBLIC_PATHS = new Set(['/login']);
 // (/) is the landing page after sign-in (D-18); there is no redirect to review.
 export default defineNuxtRouteMiddleware(async (to) => {
   const { me, loaded, load } = useCurrentUser();
-  if (!loaded.value) await load();
+  if (!loaded.value) {
+    await load();
+  }
 
   const isPublic = PUBLIC_PATHS.has(to.path);
-  if (!me.value && !isPublic) return navigateTo('/login', { replace: true });
-  if (me.value && isPublic) return navigateTo('/', { replace: true });
+  if (!me.value && !isPublic) {
+    return navigateTo('/login', { replace: true });
+  }
+  if (me.value && isPublic) {
+    return navigateTo('/', { replace: true });
+  }
 });

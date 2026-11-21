@@ -24,9 +24,15 @@ function percent(value: number | null): string {
 /** Returns every failed mandatory check; an empty list means the run passed. */
 export function evaluationFailures(report: StageReport): string[] {
   const failures: string[] = [];
-  if (report.abortReason) failures.push(`aborted: ${report.abortReason}`);
-  if (report.stopReason) failures.push(`stopped: ${report.stopReason}`);
-  if (report.skippedSteps > 0) failures.push(`incomplete: ${report.skippedSteps} of ${report.plannedSteps} planned steps skipped`);
+  if (report.abortReason) {
+    failures.push(`aborted: ${report.abortReason}`);
+  }
+  if (report.stopReason) {
+    failures.push(`stopped: ${report.stopReason}`);
+  }
+  if (report.skippedSteps > 0) {
+    failures.push(`incomplete: ${report.skippedSteps} of ${report.plannedSteps} planned steps skipped`);
+  }
 
   for (const entry of report.lookupMetrics) {
     for (const gate of entry.gates.filter(candidate => !candidate.passed)) {
@@ -57,13 +63,23 @@ export function evaluationFailures(report: StageReport): string[] {
   // Layer 3 (linguistic correctness against the golden set).
   for (const metrics of report.detailsMetrics) {
     const below = (name: string, value: number | null, target: number) => {
-      if (value === null || value < target) failures.push(`details ${metrics.model} ${name}: ${percent(value)} < ${percent(target)}`);
+      if (value === null || value < target) {
+        failures.push(`details ${metrics.model} ${name}: ${percent(value)} < ${percent(target)}`);
+      }
     };
     below('form_recall', metrics.formRecall.value, DETAILS_TARGETS.formRecall);
-    if (metrics.v2FormRecall.denominator > 0) below('v2_form_recall', metrics.v2FormRecall.value, DETAILS_TARGETS.v2FormRecall);
-    if (metrics.absentChecks.denominator > 0) below('absent_forms', metrics.absentChecks.value, DETAILS_TARGETS.absentChecks);
-    if (metrics.aspectPartnerAccuracy.denominator > 0) below('aspect_partner_accuracy', metrics.aspectPartnerAccuracy.value, DETAILS_TARGETS.aspectPartnerAccuracy);
-    if (metrics.meaningChecks.denominator > 0) below('meaning_checks', metrics.meaningChecks.value, DETAILS_TARGETS.meaningChecks);
+    if (metrics.v2FormRecall.denominator > 0) {
+      below('v2_form_recall', metrics.v2FormRecall.value, DETAILS_TARGETS.v2FormRecall);
+    }
+    if (metrics.absentChecks.denominator > 0) {
+      below('absent_forms', metrics.absentChecks.value, DETAILS_TARGETS.absentChecks);
+    }
+    if (metrics.aspectPartnerAccuracy.denominator > 0) {
+      below('aspect_partner_accuracy', metrics.aspectPartnerAccuracy.value, DETAILS_TARGETS.aspectPartnerAccuracy);
+    }
+    if (metrics.meaningChecks.denominator > 0) {
+      below('meaning_checks', metrics.meaningChecks.value, DETAILS_TARGETS.meaningChecks);
+    }
   }
   return failures;
 }

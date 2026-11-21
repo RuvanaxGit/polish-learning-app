@@ -49,7 +49,9 @@ function stub(result: unknown | (() => never)) {
     responses: {
       create: async (body, options) => {
         calls.push({ body, options });
-        if (typeof result === 'function') return (result as () => never)();
+        if (typeof result === 'function') {
+          return (result as () => never)();
+        }
         return result;
       },
     },
@@ -157,10 +159,16 @@ describe('structured output schema conversion', () => {
     if (node.type === 'object' && node.properties) {
       expect(node.additionalProperties, `${path} additionalProperties`).toBe(false);
       expect([...(node.required ?? [])].sort(), `${path} required`).toEqual(Object.keys(node.properties).sort());
-      for (const [key, child] of Object.entries(node.properties)) assertStrict(child, `${path}.${key}`);
+      for (const [key, child] of Object.entries(node.properties)) {
+        assertStrict(child, `${path}.${key}`);
+      }
     }
-    if (node.items) assertStrict(node.items, `${path}[]`);
-    for (const option of node.anyOf ?? []) assertStrict(option, path);
+    if (node.items) {
+      assertStrict(node.items, `${path}[]`);
+    }
+    for (const option of node.anyOf ?? []) {
+      assertStrict(option, path);
+    }
   }
 
   it.each(prompts.map(prompt => [prompt.schemaName, prompt] as const))('%s converts to a strict JSON schema', (_name, prompt) => {

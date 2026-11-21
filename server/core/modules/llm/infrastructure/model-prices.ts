@@ -37,6 +37,8 @@ export function pricedModels(): readonly string[] {
 /** Fails closed: throws for any model without a recorded price. */
 export function priceForModel(model: string): ModelPrice {
   const price = Object.hasOwn(MODEL_PRICES, model) ? MODEL_PRICES[model] : undefined;
-  if (!price) throw new UnknownModelPriceError(model);
+  if (!price) {
+    throw new UnknownModelPriceError(model);
+  }
   return price;
 }

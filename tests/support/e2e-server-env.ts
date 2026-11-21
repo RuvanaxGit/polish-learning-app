@@ -44,11 +44,19 @@ export class UnsafeE2eEnvironmentError extends Error {
 /** Fails (naming variables, never values) unless the server env can only use the fake provider. */
 export function assertSafeE2eServerEnv(env: Env): void {
   const problems: string[] = [];
-  if (env.LLM_PROVIDER !== 'fake') problems.push('LLM_PROVIDER must be "fake"');
-  const openAi = Object.keys(env).filter(key => OPENAI_VARIABLE.test(key) && env[key] !== undefined);
-  if (openAi.length > 0) problems.push(`${openAi.join(', ')} must not be set`);
-  for (const [key, value] of Object.entries(E2E_LLM_ENV)) {
-    if (env[key] !== value) problems.push(`${key} must be ${value}`);
+  if (env.LLM_PROVIDER !== 'fake') {
+    problems.push('LLM_PROVIDER must be "fake"');
   }
-  if (problems.length > 0) throw new UnsafeE2eEnvironmentError(`Unsafe E2E web server environment: ${problems.join('; ')}`);
+  const openAi = Object.keys(env).filter(key => OPENAI_VARIABLE.test(key) && env[key] !== undefined);
+  if (openAi.length > 0) {
+    problems.push(`${openAi.join(', ')} must not be set`);
+  }
+  for (const [key, value] of Object.entries(E2E_LLM_ENV)) {
+    if (env[key] !== value) {
+      problems.push(`${key} must be ${value}`);
+    }
+  }
+  if (problems.length > 0) {
+    throw new UnsafeE2eEnvironmentError(`Unsafe E2E web server environment: ${problems.join('; ')}`);
+  }
 }

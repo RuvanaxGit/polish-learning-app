@@ -19,10 +19,18 @@ describe('lookup fixtures (gpt-6-luna, pilot 2026-11-16)', () => {
     expect(lookupPrompt.schema.safeParse(fixture.output).success).toBe(true);
     const result = lookupPrompt.refine(fixture.output, fixture.input);
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    if (fixture.id === 'neg-hund') expect(result.value).toMatchObject({ isPolish: false, analyses: [] });
-    else if (fixture.id === 'sugg-zolw') expect(result.value.suggestion).toBe('żółw');
-    else expect(result.value.analyses.length).toBeGreaterThan(0);
+    if (!result.ok) {
+      return;
+    }
+    if (fixture.id === 'neg-hund') {
+      expect(result.value).toMatchObject({ isPolish: false, analyses: [] });
+    }
+    else if (fixture.id === 'sugg-zolw') {
+      expect(result.value.suggestion).toBe('żółw');
+    }
+    else {
+      expect(result.value.analyses.length).toBeGreaterThan(0);
+    }
     // Every refined reading is in the canonical tag convention (D-41).
     for (const analysis of result.value.analyses) {
       const discriminator = deriveDiscriminator(analysis) ?? '';
@@ -64,7 +72,9 @@ describe('details v2 fixtures (gpt-6.1-terra, smoke 2026-11-18)', () => {
     const { parsed, result } = refineDetails(fixture);
     expect(parsed).toBe(true);
     expect(result).toMatchObject({ ok: true, warnings: [] });
-    if (result.ok) expect(detailsSchema.safeParse(result.value).success).toBe(true);
+    if (result.ok) {
+      expect(detailsSchema.safeParse(result.value).success).toBe(true);
+    }
   });
 
   it('verb fixtures derive the reviewed conditional forms', () => {

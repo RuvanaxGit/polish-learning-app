@@ -89,7 +89,9 @@ export function refineAnalyses<A extends AnalysisCore>(
       return;
     }
     const refined = refineExtra({ ...analysis, lemma: lemma.display, form: form.display, gender, aspect, tags }, index, warnings);
-    if (refined === null) return;
+    if (refined === null) {
+      return;
+    }
     seen.add(identity);
     kept.push(refined);
   });
@@ -103,7 +105,9 @@ export function refineAnalyses<A extends AnalysisCore>(
 
 /** A suggestion is kept only if it is a normalized, different, reasonably short text. */
 export function refineSuggestion(suggestion: string | null, inputKey: string, warnings: string[]): string | null {
-  if (suggestion === null) return null;
+  if (suggestion === null) {
+    return null;
+  }
   const normalized = normalize(suggestion);
   if (normalized.length === 0 || normalized.length > MAX_SUGGESTION_LENGTH || normalized.key === inputKey) {
     warnings.push('suggestion_dropped');

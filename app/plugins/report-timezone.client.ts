@@ -9,9 +9,13 @@ export default defineNuxtPlugin(() => {
   let reported = false;
 
   watch(me, (current) => {
-    if (reported || !current || current.settings.timezone !== null) return;
+    if (reported || !current || current.settings.timezone !== null) {
+      return;
+    }
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (!timezone || !isValidTimeZone(timezone)) return;
+    if (!timezone || !isValidTimeZone(timezone)) {
+      return;
+    }
     reported = true;
     void updateSettings({ timezone });
   }, { immediate: true });

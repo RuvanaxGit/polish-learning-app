@@ -55,10 +55,18 @@ export type ReservationDecision
  */
 export function decideReservation(ask: ReservationAsk, usage: UsageSnapshot, limits: LlmLimits, windows: UsageWindows): ReservationDecision {
   if (ask.userId !== null) {
-    if (usage.bucketRequests >= limits.requestsPerDay[ask.bucket]) return { kind: 'refuse_quota', resetsAt: windows.dayEnd };
-    if (usage.userTokens + ask.estimatedTokens > limits.tokensPerDay) return { kind: 'refuse_quota', resetsAt: windows.dayEnd };
+    if (usage.bucketRequests >= limits.requestsPerDay[ask.bucket]) {
+      return { kind: 'refuse_quota', resetsAt: windows.dayEnd };
+    }
+    if (usage.userTokens + ask.estimatedTokens > limits.tokensPerDay) {
+      return { kind: 'refuse_quota', resetsAt: windows.dayEnd };
+    }
   }
-  if (usage.dayCostMicroUsd + ask.estimatedCostMicroUsd > limits.dailyBudgetMicroUsd) return { kind: 'refuse_budget' };
-  if (usage.monthCostMicroUsd + ask.estimatedCostMicroUsd > limits.monthlyBudgetMicroUsd) return { kind: 'refuse_budget' };
+  if (usage.dayCostMicroUsd + ask.estimatedCostMicroUsd > limits.dailyBudgetMicroUsd) {
+    return { kind: 'refuse_budget' };
+  }
+  if (usage.monthCostMicroUsd + ask.estimatedCostMicroUsd > limits.monthlyBudgetMicroUsd) {
+    return { kind: 'refuse_budget' };
+  }
   return { kind: 'reserve' };
 }

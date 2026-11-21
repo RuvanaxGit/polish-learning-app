@@ -12,9 +12,13 @@ export function tagLabels(t: UiStrings, tags: GrammaticalTags): string[] {
   const labels: string[] = [];
   for (const category of tagCategories) {
     const value = tags[category];
-    if (value === null) continue;
+    if (value === null) {
+      continue;
+    }
     const label = (t.grammar[category] as Readonly<Record<string, string>>)[value] ?? '';
-    if (label !== '') labels.push(label);
+    if (label !== '') {
+      labels.push(label);
+    }
   }
   return labels;
 }

@@ -75,7 +75,9 @@ export const detailsPrompt: PromptDefinition<DetailsPromptInput, DetailsOutput> 
         const exampleTranslation = cleanText(example.translation, MAX_SHORT_TEXT);
         return pl === null || exampleTranslation === null ? [] : [{ pl, translation: exampleTranslation }];
       });
-      if (examples.length < 2) warnings.push(`meaning_${index}_few_examples`);
+      if (examples.length < 2) {
+        warnings.push(`meaning_${index}_few_examples`);
+      }
       return [{
         translation,
         explanation: meaning.explanation === null ? null : cleanText(meaning.explanation, MAX_LONG_TEXT),
@@ -83,19 +85,29 @@ export const detailsPrompt: PromptDefinition<DetailsPromptInput, DetailsOutput> 
         examples: examples.slice(0, MAX_EXAMPLES),
       }];
     });
-    if (meanings.length === 0) return { ok: false, reason: 'no_valid_meanings', warnings };
-    if (meanings.length > MAX_MEANINGS) warnings.push('meanings_truncated');
+    if (meanings.length === 0) {
+      return { ok: false, reason: 'no_valid_meanings', warnings };
+    }
+    if (meanings.length > MAX_MEANINGS) {
+      warnings.push('meanings_truncated');
+    }
 
     const seenForms = new Set<string>();
     const forms = output.forms.flatMap((entry) => {
       const form = cleanText(entry.form, MAX_SHORT_TEXT);
-      if (form === null) return [];
+      if (form === null) {
+        return [];
+      }
       const identity = `${form.toLowerCase()}|${buildTagKey(entry.tags)}`;
-      if (seenForms.has(identity)) return [];
+      if (seenForms.has(identity)) {
+        return [];
+      }
       seenForms.add(identity);
       return [{ form, tags: entry.tags }];
     });
-    if (forms.length > MAX_FORMS) warnings.push('forms_truncated');
+    if (forms.length > MAX_FORMS) {
+      warnings.push('forms_truncated');
+    }
 
     const aspectPartner = input.pos === 'verb' && output.aspectPartner !== null ? cleanText(output.aspectPartner, 100) : null;
     const notes = output.notes === null ? null : cleanText(output.notes, MAX_LONG_TEXT);

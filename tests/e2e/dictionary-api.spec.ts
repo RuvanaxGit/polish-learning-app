@@ -62,7 +62,9 @@ async function setLanguage(context: APIRequestContext, translationLanguage: 'ru'
 async function piesFromPsa(context: APIRequestContext) {
   const result = await lookup(context, 'psa');
   const analysis = result.analyses.find(item => item.lexeme.lemma === 'pies');
-  if (!analysis) throw new Error('pies analysis missing');
+  if (!analysis) {
+    throw new Error('pies analysis missing');
+  }
   return analysis;
 }
 
@@ -190,7 +192,9 @@ test.describe('POST /api/dictionary/lookup', () => {
     // (A fake lookup charges ~700 tokens, so the count cap binds before the token cap.)
     await setLanguage(api, 'uk');
     const { limit } = (await usage(api)).lookups;
-    for (let index = 0; index < limit; index++) await lookup(api, uniqueWord());
+    for (let index = 0; index < limit; index++) {
+      await lookup(api, uniqueWord());
+    }
     const refused = await post(api, '/api/dictionary/lookup', { q: uniqueWord() });
     expect(refused.status()).toBe(429);
     expect(await refused.json()).toEqual({ error: { code: 'quota_exceeded', message: 'Daily limit reached', resetsAt: nextUtcMidnight() } });
@@ -224,7 +228,9 @@ test.describe('POST /api/dictionary/details', () => {
     expect(response.headers()['cache-control']).toBe('private, no-store');
     const body = detailsResponseSchema.parse(await response.json());
     expect(body).toMatchObject({ status: 'ok', lexeme, language: 'ru', source: 'ai' });
-    if (body.status !== 'ok') throw new Error('expected details');
+    if (body.status !== 'ok') {
+      throw new Error('expected details');
+    }
     expect(body.details.paradigm.kind).toBe('noun');
     expect(body.details.meanings.length).toBeGreaterThan(0);
 

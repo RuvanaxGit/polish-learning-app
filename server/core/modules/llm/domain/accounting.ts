@@ -72,7 +72,9 @@ function nanoUsdPerToken(usdPerMTok: number): number {
 }
 
 function assertTokenCount(value: number): void {
-  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('Token counts must be non-negative integers');
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError('Token counts must be non-negative integers');
+  }
 }
 
 /**
@@ -84,8 +86,12 @@ function assertTokenCount(value: number): void {
 export function costMicroUsd(usage: TokenUsage, price: ModelPrice): number {
   const write30m = usage.cacheWrite30mTokens ?? 0;
   const write12h = usage.cacheWrite12hTokens ?? 0;
-  for (const count of [usage.inputTokens, usage.cachedInputTokens, write30m, write12h, usage.outputTokens]) assertTokenCount(count);
-  if (usage.inputTokens > price.maxInputTokens) throw new RangeError('Input exceeds the context length the recorded prices apply to');
+  for (const count of [usage.inputTokens, usage.cachedInputTokens, write30m, write12h, usage.outputTokens]) {
+    assertTokenCount(count);
+  }
+  if (usage.inputTokens > price.maxInputTokens) {
+    throw new RangeError('Input exceeds the context length the recorded prices apply to');
+  }
 
   const cached = Math.min(usage.cachedInputTokens, usage.inputTokens);
   const written30m = Math.min(write30m, usage.inputTokens - cached);
@@ -117,6 +123,8 @@ export function estimatedCostMicroUsd(estimate: RequestEstimate, price: ModelPri
 }
 
 export function usdToMicroUsd(usd: number): number {
-  if (!Number.isFinite(usd) || usd < 0) throw new RangeError('USD amount must be non-negative');
+  if (!Number.isFinite(usd) || usd < 0) {
+    throw new RangeError('USD amount must be non-negative');
+  }
   return Math.round(usd * 1_000_000);
 }

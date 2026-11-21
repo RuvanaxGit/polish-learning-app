@@ -58,7 +58,9 @@ function memoryStore() {
       return decision.kind === 'refuse_quota' ? { kind: 'refused_quota', resetsAt: decision.resetsAt } : { kind: 'refused_budget' };
     },
     async settleSuccess(usageId, settlement, entry) {
-      if (failSettlement) throw new Error('database down');
+      if (failSettlement) {
+        throw new Error('database down');
+      }
       if (!cache.some(row => row.key === entry.cacheKey && !row.invalidated)) {
         cache.push({ id: `c${cache.length}`, key: entry.cacheKey, output: structuredClone(entry.output), isNegative: entry.isNegative, invalidated: false });
       }
@@ -81,7 +83,9 @@ function memoryStore() {
     },
     async settleFailure(usageId, settlement) {
       const row = usage.find(candidate => candidate.id === usageId);
-      if (!row || (row.status !== 'reserved' && row.status !== 'abandoned')) return false;
+      if (!row || (row.status !== 'reserved' && row.status !== 'abandoned')) {
+        return false;
+      }
       Object.assign(row, { status: settlement.status, chargedTokens: settlement.chargedTokens, chargedCost: settlement.chargedCostMicroUsd, errorCode: settlement.errorCode });
       return true;
     },
@@ -104,7 +108,9 @@ function stubProvider(respond: Respond) {
 }
 
 const psaFixture = lookupFixtures.find(fixture => fixture.id === 'noun-psa');
-if (!psaFixture) throw new Error('fixture missing');
+if (!psaFixture) {
+  throw new Error('fixture missing');
+}
 const usage = { inputTokens: 1_039, cachedInputTokens: 0, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0, outputTokens: 316, reasoningTokens: 144 };
 const okPsa: ProviderResult<unknown> = { kind: 'ok', output: psaFixture.output, usage, latencyMs: 3_100 };
 const psa = { key: 'psa', language: 'ru', morphRevision: 0 } as const;
@@ -144,7 +150,9 @@ describe('gateway: cache, kill switch, accounting', () => {
     expect(rows[1]).toMatchObject({ status: 'cache_hit', chargedTokens: 0, chargedCost: 0, userId: 'user-2' });
     expect(cache).toHaveLength(1);
     // The cached value is the refined output, with canonical tags (D-41).
-    if (second.kind === 'value') expect(second.value.analyses[0]?.tags.gender).toBe('m2');
+    if (second.kind === 'value') {
+      expect(second.value.analyses[0]?.tags.gender).toBe('m2');
+    }
   });
 
   it('serves cached content while disabled and refuses only uncached work (N-5)', async () => {
@@ -263,7 +271,9 @@ describe('gateway: failures and settlement', () => {
   it('settles only once: a second settlement of the same reservation changes nothing', async () => {
     const { store, usage: rows } = memoryStore();
     const reservation = await store.reserve({ userId: 'u', feature: 'lookup', bucket: 'lookup', model: 'm', promptVersion: 'v', cacheKey: 'k', estimatedTokens: 100, estimatedCostMicroUsd: 50, at: new Date('2026-11-20T12:00:00Z') }, baseConfig.limits);
-    if (reservation.kind !== 'reserved') throw new Error('not reserved');
+    if (reservation.kind !== 'reserved') {
+      throw new Error('not reserved');
+    }
     const settlement = { status: 'succeeded', chargedTokens: 10, chargedCostMicroUsd: 5, inputTokens: 5, cachedInputTokens: 0, outputTokens: 5, latencyMs: 1, errorCode: null, at: new Date('2026-11-20T12:00:00Z') } as const;
     expect(await store.settleFailure(reservation.usageId, settlement)).toBe(true);
     expect(await store.settleFailure(reservation.usageId, { ...settlement, status: 'failed', chargedCostMicroUsd: 999 })).toBe(false);

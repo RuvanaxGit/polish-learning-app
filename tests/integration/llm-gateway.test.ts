@@ -86,7 +86,9 @@ async function users(count: number): Promise<string[]> {
   for (let index = 0; index < count; index++) {
     const result = await db.execute<{ id: string }>(sql`INSERT INTO "user" (name, email) VALUES ('Test', ${`user${index}@example.com`}) RETURNING id`);
     const row = result.rows[0];
-    if (!row) throw new Error('insert failed');
+    if (!row) {
+      throw new Error('insert failed');
+    }
     ids.push(row.id);
   }
   return ids;
@@ -101,7 +103,9 @@ async function rows(): Promise<{ status: string; user_id: string | null; charged
 
 async function waitFor(condition: () => Promise<boolean>): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
-    if (await condition()) return;
+    if (await condition()) {
+      return;
+    }
     await new Promise(done => setTimeout(done, 10));
   }
   throw new Error('condition not reached');
@@ -313,7 +317,9 @@ describe('failures and settlement', () => {
     const at = new Date('2026-11-20T12:00:00Z');
     const context = { userId: userId ?? null, feature: 'lookup', bucket: 'lookup', model: MODEL, promptVersion: 'v', cacheKey: 'c'.repeat(64) } as const;
     const reservation = await store.reserve({ ...context, estimatedTokens: 5_000, estimatedCostMicroUsd: 2_000, at }, limits);
-    if (reservation.kind !== 'reserved') throw new Error('not reserved');
+    if (reservation.kind !== 'reserved') {
+      throw new Error('not reserved');
+    }
     const settlement = { status: 'succeeded', chargedTokens: 1_300, chargedCostMicroUsd: 250, inputTokens: 1_000, cachedInputTokens: 0, outputTokens: 300, latencyMs: 5, errorCode: null, at } as const;
     const entry = { cacheKey: context.cacheKey, feature: 'lookup', promptVersion: 'v', model: MODEL, targetLanguage: 'ru', input: { key: 'psa' }, output: { ok: true }, isNegative: false } as const;
 
@@ -343,7 +349,9 @@ describe('default fake provider', () => {
     expect(llm.providerId).toBe('fake');
     const result = await llm.lookup({ key: 'psa', language: 'ru', morphRevision: 0 }, { userId: userId ?? null });
     expect(result).toMatchObject({ kind: 'value', source: 'provider' });
-    if (result.kind === 'value') expect(result.value.analyses.map(analysis => `${analysis.lemma}:${analysis.tags.case ?? ''}`)).toEqual(['pies:gen', 'pies:acc']);
+    if (result.kind === 'value') {
+      expect(result.value.analyses.map(analysis => `${analysis.lemma}:${analysis.tags.case ?? ''}`)).toEqual(['pies:gen', 'pies:acc']);
+    }
     const cached = await db.execute<{ model: string; prompt_version: string }>(sql`SELECT model, prompt_version FROM llm_cache`);
     expect(cached.rows).toEqual([{ model: 'fake:gpt-6-luna', prompt_version: 'lookup-1-draft.2' }]);
     const [row] = await rows();

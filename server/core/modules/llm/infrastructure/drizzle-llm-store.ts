@@ -19,7 +19,9 @@ const COUNTED_STATUSES = sql`('reserved', 'succeeded', 'failed', 'abandoned')`;
 
 function toNumber(value: unknown): number {
   const number = typeof value === 'number' ? value : Number(value);
-  if (!Number.isSafeInteger(number)) throw new Error('Unexpected aggregate value in llm_usage');
+  if (!Number.isSafeInteger(number)) {
+    throw new Error('Unexpected aggregate value in llm_usage');
+  }
   return number;
 }
 
@@ -100,7 +102,9 @@ export function createDrizzleLlmStore(db: Database): LlmStore {
           const [reserved] = await tx.insert(llmUsage)
             .values({ ...base, status: 'reserved', chargedTokens: input.estimatedTokens, chargedCostMicroUsd: input.estimatedCostMicroUsd, finishedAt: null })
             .returning({ id: llmUsage.id });
-          if (!reserved) throw new Error('reservation insert returned no row');
+          if (!reserved) {
+            throw new Error('reservation insert returned no row');
+          }
           return { kind: 'reserved', usageId: reserved.id };
         }
         const status = decision.kind === 'refuse_quota' ? 'refused_quota' : 'refused_budget';
@@ -128,7 +132,9 @@ export function createDrizzleLlmStore(db: Database): LlmStore {
           .from(llmCache)
           .where(and(eq(llmCache.cacheKey, entry.cacheKey), isNull(llmCache.invalidatedAt)))
           .limit(1);
-        if (!stored) throw new Error('active cache row missing after insert');
+        if (!stored) {
+          throw new Error('active cache row missing after insert');
+        }
 
         const settled = await settle(tx, usageId, settlement);
         return { ...(stored as CachedEntry), settled };
@@ -141,7 +147,9 @@ export function createDrizzleLlmStore(db: Database): LlmStore {
 
     async cacheEntryExists(id, feature) {
       // Ids come from clients (report targets): anything but a uuid cannot exist.
-      if (!UUID.test(id)) return false;
+      if (!UUID.test(id)) {
+        return false;
+      }
       const [row] = await db.select({ id: llmCache.id }).from(llmCache)
         .where(and(eq(llmCache.id, id), eq(llmCache.feature, feature), isNull(llmCache.invalidatedAt)))
         .limit(1);

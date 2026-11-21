@@ -9,7 +9,9 @@ export type FixedClock = Clock & Readonly<{
 
 function toTime(instant: Date | string): number {
   const time = (typeof instant === 'string' ? new Date(instant) : instant).getTime();
-  if (Number.isNaN(time)) throw new RangeError('Invalid instant for the fixed clock');
+  if (Number.isNaN(time)) {
+    throw new RangeError('Invalid instant for the fixed clock');
+  }
   return time;
 }
 
@@ -26,7 +28,9 @@ export function createFixedClock(initial: Date | string): FixedClock {
       time = toTime(instant);
     },
     advance: (ms) => {
-      if (!Number.isFinite(ms)) throw new RangeError('advance() needs a finite number of milliseconds');
+      if (!Number.isFinite(ms)) {
+        throw new RangeError('advance() needs a finite number of milliseconds');
+      }
       time += ms;
     },
   };

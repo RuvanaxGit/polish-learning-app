@@ -19,7 +19,9 @@ export const E2E_EMAIL_DOMAIN = 'e2e.invalid';
 
 export default defineApiHandler(async (event) => {
   const { config, auth, identity } = useContainer();
-  if (!config.e2eAuthBypass) throw new HttpFailure(404, 'not_found', 'Not found');
+  if (!config.e2eAuthBypass) {
+    throw new HttpFailure(404, 'not_found', 'Not found');
+  }
 
   const body = await readJsonBody(event);
   if (typeof body !== 'object' || body === null || Array.isArray(body) || Object.keys(body).length > 0) {

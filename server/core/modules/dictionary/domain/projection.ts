@@ -48,13 +48,17 @@ export function projectLookupOutput(formKey: string, output: LookupOutput): Proj
   const analyses: ProjectedAnalysis[] = [];
   for (const analysis of output.isPolish ? output.analyses : []) {
     const discriminator = deriveDiscriminator(analysis);
-    if (discriminator === null) continue;
+    if (discriminator === null) {
+      continue;
+    }
     const lemma = normalize(analysis.lemma);
     const tags = canonicalizeTags(analysis.pos, discriminator, analysis.tags);
     const tagKey = buildTagKey(tags);
     const lexeme = { lemma: lemma.display, lemmaKey: lemma.key, pos: analysis.pos, discriminator };
     const identity = `${lexemeKeyString(lexeme)}|${tagKey}`;
-    if (seen.has(identity) || analyses.length >= MAX_RESULTS) continue;
+    if (seen.has(identity) || analyses.length >= MAX_RESULTS) {
+      continue;
+    }
     seen.add(identity);
     analyses.push({
       rank: analyses.length,

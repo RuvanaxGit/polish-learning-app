@@ -47,7 +47,9 @@ export function paradigmToWordForms(lexeme: ParadigmLexeme, paradigm: Paradigm):
   for (const entry of raw) {
     const tags = canonicalizeTags(lexeme.pos, lexeme.discriminator, entry.tags);
     const identity = `${formKey(entry.form)}|${buildTagKey(tags)}`;
-    if (seen.has(identity)) continue;
+    if (seen.has(identity)) {
+      continue;
+    }
     seen.add(identity);
     result.push({ form: entry.form, tags });
   }
@@ -86,9 +88,13 @@ function expandNoun(lexeme: ParadigmLexeme, paradigm: NounParadigm): TaggedForm[
 function expandAdjective(paradigm: AdjectiveParadigm): TaggedForm[] {
   const forms: TaggedForm[] = [];
   const add = (cell: ParadigmCell, grammaticalCase: GrammaticalCase, number: 'sg' | 'pl', genders: readonly FormGender[]) => {
-    for (const gender of genders) forms.push(...each(cell, { case: grammaticalCase, number, gender, degree: 'pos' }));
+    for (const gender of genders) {
+      forms.push(...each(cell, { case: grammaticalCase, number, gender, degree: 'pos' }));
+    }
   };
-  for (const slot of ['nom', 'gen', 'dat', 'inst', 'loc', 'voc'] as const) add(paradigm.sgM[slot], slot, 'sg', MASCULINE);
+  for (const slot of ['nom', 'gen', 'dat', 'inst', 'loc', 'voc'] as const) {
+    add(paradigm.sgM[slot], slot, 'sg', MASCULINE);
+  }
   add(paradigm.sgM.accAnim, 'acc', 'sg', ['m1', 'm2']);
   add(paradigm.sgM.accInan, 'acc', 'sg', ['m3']);
   for (const slot of caseSlots) {

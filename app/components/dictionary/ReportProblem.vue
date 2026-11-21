@@ -141,7 +141,9 @@ const reasonLength = computed(() => [...reason.value.trim()].length);
 const reasonTooLong = computed(() => reasonLength.value > REPORT_REASON_MAX_LENGTH);
 
 watch(open, (isOpen) => {
-  if (!isOpen) return;
+  if (!isOpen) {
+    return;
+  }
   errorMessage.value = null;
   reason.value = '';
   if (!selected.value || reported.value.has(selected.value)) {
@@ -151,7 +153,9 @@ watch(open, (isOpen) => {
 
 async function onSend() {
   const target = selectedTarget.value;
-  if (!target || sending.value || reasonTooLong.value || reported.value.has(target.key)) return;
+  if (!target || sending.value || reasonTooLong.value || reported.value.has(target.key)) {
+    return;
+  }
   sending.value = true;
   errorMessage.value = null;
   try {

@@ -108,7 +108,9 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
       priceForModel(model);
     }
     catch (error) {
-      if (error instanceof UnknownModelPriceError) throw new ConfigError(`Invalid environment configuration. ${name}: has no recorded price (model-prices.ts)`);
+      if (error instanceof UnknownModelPriceError) {
+        throw new ConfigError(`Invalid environment configuration. ${name}: has no recorded price (model-prices.ts)`);
+      }
       throw error;
     }
   }

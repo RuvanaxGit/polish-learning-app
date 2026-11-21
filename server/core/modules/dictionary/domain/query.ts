@@ -18,7 +18,11 @@ const LATIN_LETTER = /\p{Script=Latin}/u;
  */
 export function checkQuery(raw: string): QueryCheck {
   const query = normalize(raw);
-  if (query.length === 0 || query.length > MAX_QUERY_LENGTH) return { kind: 'invalid' };
-  if (!LATIN_LETTER.test(query.display)) return { kind: 'not_a_candidate', query };
+  if (query.length === 0 || query.length > MAX_QUERY_LENGTH) {
+    return { kind: 'invalid' };
+  }
+  if (!LATIN_LETTER.test(query.display)) {
+    return { kind: 'not_a_candidate', query };
+  }
   return { kind: 'candidate', query };
 }

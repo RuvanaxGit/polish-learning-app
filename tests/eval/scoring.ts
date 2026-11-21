@@ -99,7 +99,9 @@ export function scoreLookup(item: GoldenItem, outcome: LookupOutcome): ItemScore
 
   for (const reading of required) {
     const matching = analyses.filter(analysis => matchesReading(reading, analysis));
-    if (matching.length > 0) requiredMatched += 1;
+    if (matching.length > 0) {
+      requiredMatched += 1;
+    }
 
     const entries: readonly TagEntry[] = reading.tags ?? [{}];
     goldenReadingsTotal += entries.length;
@@ -112,10 +114,14 @@ export function scoreLookup(item: GoldenItem, outcome: LookupOutcome): ItemScore
       tagReadingsTotal += 1;
       if (matching.length > 0) {
         tagReadingsFound += 1;
-        if (matching.every(analysis => specs.some(entry => fitsEntry(entry, analysis.tags)))) tagReadingsCorrect += 1;
+        if (matching.every(analysis => specs.some(entry => fitsEntry(entry, analysis.tags)))) {
+          tagReadingsCorrect += 1;
+        }
       }
     }
-    if (item.tier === 'C') conventions.push({ check: 'reading_present', passed: matching.length > 0 });
+    if (item.tier === 'C') {
+      conventions.push({ check: 'reading_present', passed: matching.length > 0 });
+    }
     const preferred = (reading.preferredLemmas ?? reading.lemmas.slice(0, 1)).map(key);
     if (reading.lemmas.length > 1 && preferred.length > 0) {
       conventions.push({ check: 'preferred_lemma', passed: matching.some(analysis => preferred.includes(key(analysis.lemma))) });
@@ -237,7 +243,9 @@ export function repeatStability(repetitions: readonly (readonly ItemScore[])[]):
   const byItem = new Map<string, string[]>();
   for (const run of repetitions) {
     for (const score of run) {
-      if (!score.ok) continue;
+      if (!score.ok) {
+        continue;
+      }
       const list = byItem.get(score.itemId) ?? [];
       list.push(score.identityKeys.join(';'));
       byItem.set(score.itemId, list);
@@ -270,7 +278,9 @@ export function modelChoiceGates(metrics: LookupMetrics, completeness: Ratio): r
 }
 
 export function percentile(values: readonly number[], p: number): number | null {
-  if (values.length === 0) return null;
+  if (values.length === 0) {
+    return null;
+  }
   const sorted = [...values].sort((a, b) => a - b);
   const index = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
   return sorted[Math.max(0, index)] ?? null;

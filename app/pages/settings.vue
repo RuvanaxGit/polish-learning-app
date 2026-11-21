@@ -181,7 +181,9 @@ const saving = ref(false);
 
 // The browser may report its time zone after this page has rendered.
 watch(() => me.value?.settings.timezone, (timezone) => {
-  if (state.timezone === null && timezone) state.timezone = timezone;
+  if (state.timezone === null && timezone) {
+    state.timezone = timezone;
+  }
 });
 
 const languageItems = translationLanguages.map(value => ({ value, label: t.languages[value] }));
@@ -200,13 +202,25 @@ const timezoneItems = computed(() => {
 
 function changedFields(): UpdateSettingsRequest {
   const current = me.value?.settings;
-  if (!current) return {};
+  if (!current) {
+    return {};
+  }
   const changes: UpdateSettingsRequest = {};
-  if (state.translationLanguage !== current.translationLanguage) changes.translationLanguage = state.translationLanguage;
-  if (state.uiLocale !== current.uiLocale) changes.uiLocale = state.uiLocale;
-  if (state.dailyNewLimit !== current.dailyNewLimit) changes.dailyNewLimit = state.dailyNewLimit;
-  if (state.desiredRetention !== current.desiredRetention) changes.desiredRetention = state.desiredRetention;
-  if (state.timezone !== null && state.timezone !== current.timezone) changes.timezone = state.timezone;
+  if (state.translationLanguage !== current.translationLanguage) {
+    changes.translationLanguage = state.translationLanguage;
+  }
+  if (state.uiLocale !== current.uiLocale) {
+    changes.uiLocale = state.uiLocale;
+  }
+  if (state.dailyNewLimit !== current.dailyNewLimit) {
+    changes.dailyNewLimit = state.dailyNewLimit;
+  }
+  if (state.desiredRetention !== current.desiredRetention) {
+    changes.desiredRetention = state.desiredRetention;
+  }
+  if (state.timezone !== null && state.timezone !== current.timezone) {
+    changes.timezone = state.timezone;
+  }
   return changes;
 }
 

@@ -4,7 +4,9 @@ import { defineConfig, devices } from '@playwright/test';
 import { assertSafeE2eServerEnv, e2eWebServerEnv, effectiveServerEnv } from './tests/support/e2e-server-env';
 import { requireTestDatabaseUrl } from './tests/support/test-database';
 
-if (existsSync('.env')) process.loadEnvFile('.env');
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
 
 const port = 3100;
 const baseURL = `http://127.0.0.1:${port}`;

@@ -64,7 +64,9 @@ describe('production build', () => {
 
   it('contains no trace of the E2E session route or its code', () => {
     const offenders = listFiles(outputDir).filter((file) => {
-      if (!/\.(m?js|json|html)$/.test(file)) return false;
+      if (!/\.(m?js|json|html)$/.test(file)) {
+        return false;
+      }
       const content = readFileSync(file, 'utf8');
       return E2E_MARKERS.some(marker => content.includes(marker));
     });

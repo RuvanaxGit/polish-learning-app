@@ -192,17 +192,27 @@ async function load(id: string) {
   }
   state.value = { kind: 'loading' };
   const result = await details(id);
-  if (request !== latestRequest) return;
-  if (result.ok) state.value = { kind: 'ready', response: result.data };
-  else if (result.failure.status === 404 || result.failure.status === 400) state.value = { kind: 'not_found' };
-  else state.value = { kind: 'error', failure: result.failure };
+  if (request !== latestRequest) {
+    return;
+  }
+  if (result.ok) {
+    state.value = { kind: 'ready', response: result.data };
+  }
+  else if (result.failure.status === 404 || result.failure.status === 400) {
+    state.value = { kind: 'not_found' };
+  }
+  else {
+    state.value = { kind: 'error', failure: result.failure };
+  }
 }
 
 watch(lexemeId, id => void load(id));
 onMounted(() => void load(lexemeId.value));
 
 const reportTargets = computed((): ReportTarget[] => {
-  if (state.value.kind !== 'ready') return [];
+  if (state.value.kind !== 'ready') {
+    return [];
+  }
   const { lexeme, detailsId } = state.value.response;
   return [
     { key: 'details', type: 'details', id: detailsId, label: t.report.targets.details },

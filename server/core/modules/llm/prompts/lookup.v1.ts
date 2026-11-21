@@ -55,7 +55,9 @@ export const lookupPrompt: PromptDefinition<LookupPromptInput, LookupOutput> = {
     const warnings: string[] = [];
     const suggestion = refineSuggestion(output.suggestion, input.key, warnings);
     if (!output.isPolish) {
-      if (output.analyses.length > 0) warnings.push('analyses_ignored_not_polish');
+      if (output.analyses.length > 0) {
+        warnings.push('analyses_ignored_not_polish');
+      }
       return { ok: true, value: { isPolish: false, suggestion, analyses: [] }, warnings };
     }
     const refined = refineAnalyses(output.analyses, input.key, (analysis, index, extraWarnings) => {
@@ -67,7 +69,9 @@ export const lookupPrompt: PromptDefinition<LookupPromptInput, LookupOutput> = {
       return { ...analysis, shortTranslation };
     });
     warnings.push(...refined.warnings);
-    if (refined.droppedAll) return { ok: false, reason: 'all_analyses_invalid', warnings };
+    if (refined.droppedAll) {
+      return { ok: false, reason: 'all_analyses_invalid', warnings };
+    }
     return { ok: true, value: { isPolish: true, suggestion, analyses: refined.analyses }, warnings };
   },
 };

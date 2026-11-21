@@ -13,7 +13,9 @@ const none: GrammaticalTags = { verbForm: null, case: null, number: null, gender
 
 function expectation(lemma: string): DetailsExpectation {
   const found = detailsExpectations.find(entry => entry.lexeme.lemma === lemma);
-  if (!found) throw new Error(lemma);
+  if (!found) {
+    throw new Error(lemma);
+  }
   return found;
 }
 
@@ -63,9 +65,15 @@ describe('golden details expectations', () => {
   it('include the pilot details lexemes, are unique, and can all be requested', () => {
     const lemmas = detailsExpectations.map(entry => `${entry.lexeme.lemma}|${entry.lexeme.pos}|${entry.lexeme.discriminator}`);
     expect(new Set(lemmas).size).toBe(lemmas.length);
-    for (const lemma of PILOT_DETAILS) expect(detailsExpectations.some(entry => entry.lexeme.lemma === lemma), lemma).toBe(true);
-    for (const entry of detailsExpectations) expect(detailsExpectationFor(entry.lexeme), entry.lexeme.lemma).toBeDefined();
-    for (const lemma of PILOT_DETAILS) expect(DETAILS_LEXEMES.some(lexeme => lexeme.lemma === lemma), lemma).toBe(true);
+    for (const lemma of PILOT_DETAILS) {
+      expect(detailsExpectations.some(entry => entry.lexeme.lemma === lemma), lemma).toBe(true);
+    }
+    for (const entry of detailsExpectations) {
+      expect(detailsExpectationFor(entry.lexeme), entry.lexeme.lemma).toBeDefined();
+    }
+    for (const lemma of PILOT_DETAILS) {
+      expect(DETAILS_LEXEMES.some(lexeme => lexeme.lemma === lemma), lemma).toBe(true);
+    }
   });
 
   it('define the aspect partner explicitly for every verb and never for other parts of speech', () => {

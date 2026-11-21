@@ -86,7 +86,9 @@ export function createGateway(deps: GatewayDeps) {
 
   /** Converts a stored row into the caller's result; a corrupt row is a failure, never served. */
   function fromStored<R>(feature: GatewayFeature<unknown, unknown, R>, entry: CachedEntry, source: GatewayResult<R>['source']): GatewayResult<R> {
-    if (entry.isNegative && refusalSchema.safeParse(entry.output).success) return { kind: 'refusal', source, cacheId: entry.id };
+    if (entry.isNegative && refusalSchema.safeParse(entry.output).success) {
+      return { kind: 'refusal', source, cacheId: entry.id };
+    }
     const parsed = feature.resultSchema.safeParse(entry.output);
     if (!parsed.success) {
       log(`[llm] cached output failed validation (cache ${entry.id}, ${feature.prompt.feature})`);
@@ -119,7 +121,9 @@ export function createGateway(deps: GatewayDeps) {
         { ...context, estimatedTokens: estimated.tokens, estimatedCostMicroUsd: estimated.costMicroUsd, at: clock.now() },
         config.limits,
       );
-      if (reservation.kind !== 'reserved') return reservation;
+      if (reservation.kind !== 'reserved') {
+        return reservation;
+      }
 
       // No transaction or lock is open here.
       let result: ProviderResult<O>;
@@ -151,8 +155,12 @@ export function createGateway(deps: GatewayDeps) {
         }
         else {
           const refined = prompt.refine(parsed.data, input);
-          if (refined.ok) value = refined.value;
-          else errorCode = refined.category === 'incomplete' ? 'content_incomplete' : 'refine_invalid';
+          if (refined.ok) {
+            value = refined.value;
+          }
+          else {
+            errorCode = refined.category === 'incomplete' ? 'content_incomplete' : 'refine_invalid';
+          }
         }
         callOutcome = { kind: 'ok', usage: result.usage };
       }
@@ -162,7 +170,9 @@ export function createGateway(deps: GatewayDeps) {
       else {
         errorCode = result.error;
         callOutcome = { kind: 'error', error: result.error, usage: result.usage };
-        if (isOperatorAlert(result.error)) log(`[llm] OPERATOR ALERT: provider ${result.error} (${context.model})`);
+        if (isOperatorAlert(result.error)) {
+          log(`[llm] OPERATOR ALERT: provider ${result.error} (${context.model})`);
+        }
       }
 
       const charge = chargeFor(callOutcome, estimated, price);
@@ -231,7 +241,9 @@ export function createGateway(deps: GatewayDeps) {
       const status = outcome.kind === 'refused_quota' || outcome.kind === 'refused_budget' ? outcome.kind : 'deduplicated';
       await store.recordEvent({ ...usage, status, errorCode: outcome.kind === 'failed' ? outcome.code : null, at: clock.now() });
     }
-    if (outcome.kind !== 'stored') raise(outcome, usage);
+    if (outcome.kind !== 'stored') {
+      raise(outcome, usage);
+    }
     return fromStored(typed, outcome.entry, role === 'leader' ? 'provider' : 'deduplicated');
   }
 

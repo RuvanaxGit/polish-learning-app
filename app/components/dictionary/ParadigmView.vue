@@ -100,16 +100,26 @@ const withSie = (form: string) => (reflexive.value ? `${form} się` : form);
 
 const tables = computed((): ParadigmTableData[] => {
   const paradigm = props.paradigm;
-  if (paradigm.kind === 'noun') return nounTables(t, paradigm);
-  if (paradigm.kind === 'adjective') return adjectiveTables(t, paradigm);
-  if (paradigm.kind === 'verb') return verbTables(t, paradigm, props.lexeme.discriminator);
+  if (paradigm.kind === 'noun') {
+    return nounTables(t, paradigm);
+  }
+  if (paradigm.kind === 'adjective') {
+    return adjectiveTables(t, paradigm);
+  }
+  if (paradigm.kind === 'verb') {
+    return verbTables(t, paradigm, props.lexeme.discriminator);
+  }
   // Tagged form lists are rendered by the template's own table.
   return [];
 });
 
 const lines = computed((): ParadigmLine[] => {
-  if (props.paradigm.kind === 'verb') return props.paradigm.infinitive.length > 0 ? [{ key: 'infinitive', label: t.details.paradigm.infinitive, forms: props.paradigm.infinitive }] : [];
-  if (props.paradigm.kind === 'adjective') return adjectiveLines(t, props.paradigm);
+  if (props.paradigm.kind === 'verb') {
+    return props.paradigm.infinitive.length > 0 ? [{ key: 'infinitive', label: t.details.paradigm.infinitive, forms: props.paradigm.infinitive }] : [];
+  }
+  if (props.paradigm.kind === 'adjective') {
+    return adjectiveLines(t, props.paradigm);
+  }
   return [];
 });
 
