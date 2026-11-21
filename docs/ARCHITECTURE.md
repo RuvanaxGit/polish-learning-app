@@ -115,9 +115,9 @@ Paths marked `(P1)` exist since Phase 1; the rest are planned.
 ```text
 .
 ├─ app/                         # Nuxt 4 app directory (client + SSR) (P1)
-│  ├─ pages/                    # index = dashboard, the default landing page (P1, D-18); review, search, vocabulary, settings, login
-│  ├─ components/
-│  ├─ composables/              # useUiStrings (P1); useApi, useAuth, useReviewSession, ...
+│  ├─ pages/                    # index = dashboard, the default landing page (P1, D-18); settings, login (P2); search, dictionary/[lexemeId] (P3); review, vocabulary
+│  ├─ components/               # dictionary/ (results, details, paradigm tables, report dialog), settings/LlmUsageCard (P3)
+│  ├─ composables/              # useUiStrings (P1); useAuth, useSettingsApi (P2); useDictionaryApi (P3); useReviewSession, ...
 │  ├─ locales/en.ts             # all UI strings (prepares later i18n) (P1)
 │  ├─ layouts/                  # default.vue (P1)
 │  ├─ middleware/auth.global.ts # redirects signed-out users to /login, signed-in users away from it (P2)
@@ -242,7 +242,7 @@ Lookup, details, and translation preview use `POST` even though they read, becau
 
 Dictionary and usage endpoints (Phase 3 step 3.7, D-47). Handlers follow `requireUser` → shared Zod schema (`.strict()`) → one use case → explicit field-by-field mapping (`server/utils/dictionary-responses.ts`, `llm-usage-response.ts`). Lookup and details read the translation language from the user's stored settings; it is never accepted from the request (D-46). Every response sets `Cache-Control: private, no-store`.
 
-- **Lookup** `{ q }`: `q` is at most 300 characters (transport); the dictionary module enforces 1–100 code points after normalization. Both violations are `400 validation_failed` with issue path `q`. `status` is `ok` when there is at least one analysis and `no_result` otherwise (local reject of input without Latin letters, model refusal, not Polish, or a suggestion only). `isPolish` is `false` for local rejects and refusals. Partial success: analyses can come back with `translation: null` and `translationsUnavailable: { code: quota_exceeded | llm_unavailable | llm_failed, resetsAt? }` when the missing translations could not be fetched in this request. The response has no `confidence`: the projections do not store it (see D-47).
+- **Lookup** `{ q }`: `q` is at most 300 characters (transport); the dictionary module enforces 1–100 code points after normalization. Both violations are `400 validation_failed` with issue path `q`. `status` is `ok` when there is at least one analysis and `no_result` otherwise (local reject of input without Latin letters, model refusal, not Polish, or a suggestion only). `isPolish` is `false` for local rejects and refusals. Partial success: analyses can come back with `translation: null` and `translationsUnavailable: { code: quota_exceeded | llm_unavailable | llm_failed, resetsAt? }` when the missing translations could not be fetched in this request. The response has no `confidence` (owner decision D-48; see 10.2).
 - **Details** `{ lexemeId: uuid }`: unknown lexeme → `404`. `200 { status: 'ok', lexeme, language, source: 'ai', detailsId, details }`, where `details` is the Details v2 value (D-40) unchanged. A cached model refusal is `200 { status: 'no_details', … }`, because retrying would return the same cached answer. `detailsId` (the cache entry id) is the report target for the entry.
 - **Reports** `{ targetType, targetId (≤ 80), reason? (≤ 500 code points, nullable) }`: `201 { id }` for a new report, `200 { id }` when the caller already has an open report on the target. Reports are per user; there is no read endpoint. Malformed target → `400`, missing target → `404`.
 - **Usage**: `{ day, resetsAt, available, lookups: { used, limit, available }, details: { used, limit, available }, tokens: { used, limit } }`. A bucket is `available` exactly when the gateway's reservation decision would admit the **cheapest possible** request (1 token, 1 µUSD) and the kill switch is on. It is not a guarantee: the next request's estimate is unknown here, so a larger request can still get `429`/`503`. Top-level `available` = either bucket is available. Global budget amounts are never returned. The summary is read-only and takes no lock; the reservation stays authoritative.
@@ -958,7 +958,8 @@ The use case never assumes a single analysis. The UI always receives the full ra
 
 - Implemented on top of `LlmGateway` with the `lookup` prompt. It also returns short translations, which the lookup use case stores separately (section 6.2).
 - Results are persisted to `lexemes`, `word_forms`, `morph_lookups`, and `morph_lookup_results` with `source = 'llm'` and `source_version = <prompt version>`.
-- Known weaknesses: possible invented forms or wrong tags, inconsistent gender or aspect across calls (which can create duplicate lexemes), and nondeterminism. Mitigations: prompt rules (aspect partners are separate lexemes, participles map to the verb lemma, etc.), code-level validation of gender and aspect, `confidence` shown in the UI, reports, the operator merge procedure, and a version bump on prompt changes.
+- Known weaknesses: possible invented forms or wrong tags, inconsistent gender or aspect across calls (which can create duplicate lexemes), and nondeterminism. Mitigations: prompt rules (aspect partners are separate lexemes, participles map to the verb lemma, etc.), code-level validation of gender and aspect, the "AI-generated" label on every result, reports, the operator merge procedure, and a version bump on prompt changes.
+- **Model confidence is not shown (D-48, 2026-11-21).** The original design listed "`confidence` shown in the UI" as a mitigation, and the `lookup` prompt still asks the model for it (frozen prompt, D-43). It is not stored in the projections, not returned by the API, and not shown: the product does not require it, and a model's self-reported confidence is not a calibrated probability, so showing it would suggest more precision than it has. The `confidence` field in the port sketch in 10.1 is therefore not implemented.
 
 ### 10.3 Future: `DictionaryMorphologyProvider` (PoliMorf / SGJP)
 

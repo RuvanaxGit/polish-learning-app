@@ -9,6 +9,7 @@ import {
 import type { LookupResponse } from '../../shared/contracts/dictionary-api';
 import { llmUsageResponseSchema } from '../../shared/contracts/llm-usage';
 import { signInAsNewUser } from './support/session';
+import { nextUtcMidnight, uniqueWord } from './support/words';
 
 // HTTP-level checks of the dictionary and usage endpoints (Phase 3 step 3.7).
 // The server runs with the fake LLM provider (LLM_PROVIDER defaults to fake;
@@ -29,11 +30,6 @@ test.afterEach(async () => {
 });
 
 const json = (extra: Record<string, string> = {}) => ({ 'content-type': 'application/json', ...extra });
-
-/** A word nobody else looks up in this run: lowercase Latin letters only, so it is a lookup candidate. */
-function uniqueWord(): string {
-  return `zz${Array.from(randomUUID().replaceAll('-', '').slice(0, 12), char => String.fromCharCode(97 + (Number.parseInt(char, 16) % 26))).join('')}`;
-}
 
 async function newUser(playwright: PlaywrightWorkerArgs['playwright'], baseURL: string | undefined) {
   const context = await playwright.request.newContext({ baseURL });
@@ -68,11 +64,6 @@ async function piesFromPsa(context: APIRequestContext) {
   const analysis = result.analyses.find(item => item.lexeme.lemma === 'pies');
   if (!analysis) throw new Error('pies analysis missing');
   return analysis;
-}
-
-function nextUtcMidnight(): string {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
 }
 
 const issuePaths = async (response: APIResponse) => ((await response.json()).error.issues as { path: string }[]).map(issue => issue.path);

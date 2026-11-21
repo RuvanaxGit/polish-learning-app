@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { detailsSchema } from '../../shared/contracts/details';
 import {
   detailsResponseSchema,
+  LOOKUP_QUERY_MAX_CODE_POINTS,
   LOOKUP_QUERY_MAX_LENGTH,
   lookupRequestSchema,
   lookupResponseSchema,
@@ -38,6 +39,7 @@ describe('contract constants agree with the core', () => {
     expect(REPORT_REASON_MAX_LENGTH).toBe(MAX_REPORT_REASON_LENGTH);
     expect([...reportTargetTypes]).toEqual([...REPORT_TARGET_TYPES]);
     expect(MAX_QUERY_LENGTH).toBeLessThanOrEqual(LOOKUP_QUERY_MAX_LENGTH);
+    expect(LOOKUP_QUERY_MAX_CODE_POINTS).toBe(MAX_QUERY_LENGTH);
   });
 });
 

@@ -127,6 +127,9 @@
         </UButton>
       </div>
     </UForm>
+
+    <!-- Read only, so it sits outside the form and its save button. -->
+    <SettingsLlmUsageCard />
   </section>
 </template>
 

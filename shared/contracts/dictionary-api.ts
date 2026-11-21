@@ -13,6 +13,8 @@ import { translationLanguageSchema } from './settings';
  * violations answer 400 `validation_failed` with the issue path `q`.
  */
 export const LOOKUP_QUERY_MAX_LENGTH = 300;
+/** The PRD US-03 limit after normalization, in code points (enforced by the dictionary module; checked early by the client). */
+export const LOOKUP_QUERY_MAX_CODE_POINTS = 100;
 export const REPORT_TARGET_ID_MAX_LENGTH = 80;
 /** In code points, like the dictionary module's check (which runs after trimming). */
 export const REPORT_REASON_MAX_LENGTH = 500;
