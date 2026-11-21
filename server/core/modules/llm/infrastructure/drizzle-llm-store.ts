@@ -147,6 +147,31 @@ export function createDrizzleLlmStore(db: Database): LlmStore {
         .limit(1);
       return row !== undefined;
     },
+
+    async readUsage(userId, windows) {
+      // The predicates mirror the reservation query above (same statuses,
+      // windows, and charged columns). No lock: a summary may be a moment
+      // stale; only `reserve` decides.
+      const result = await db.execute<Record<string, unknown>>(sql`
+        SELECT
+          count(*) FILTER (WHERE user_id = ${userId} AND quota_bucket = 'lookup'
+            AND status IN ${COUNTED_STATUSES} AND created_at >= ${windows.dayStart} AND created_at < ${windows.dayEnd}) AS lookup_requests,
+          count(*) FILTER (WHERE user_id = ${userId} AND quota_bucket = 'details'
+            AND status IN ${COUNTED_STATUSES} AND created_at >= ${windows.dayStart} AND created_at < ${windows.dayEnd}) AS details_requests,
+          coalesce(sum(charged_tokens) FILTER (WHERE user_id = ${userId}
+            AND created_at >= ${windows.dayStart} AND created_at < ${windows.dayEnd}), 0) AS user_tokens,
+          coalesce(sum(charged_cost_micro_usd) FILTER (WHERE created_at >= ${windows.dayStart} AND created_at < ${windows.dayEnd}), 0) AS day_cost,
+          coalesce(sum(charged_cost_micro_usd), 0) AS month_cost
+        FROM llm_usage
+        WHERE created_at >= ${windows.monthStart} AND created_at < ${windows.monthEnd}`);
+      const row = result.rows[0] ?? {};
+      return {
+        requests: { lookup: toNumber(row.lookup_requests ?? 0), details: toNumber(row.details_requests ?? 0) },
+        userTokens: toNumber(row.user_tokens ?? 0),
+        dayCostMicroUsd: toNumber(row.day_cost ?? 0),
+        monthCostMicroUsd: toNumber(row.month_cost ?? 0),
+      };
+    },
   };
 }
 

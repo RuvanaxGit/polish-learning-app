@@ -1,6 +1,7 @@
 import type { ZodType } from 'zod';
 import type { LlmFeature, QuotaBucket } from '../domain/prompt';
-import type { LlmLimits } from '../domain/quota';
+import type { LlmLimits, UsageWindows } from '../domain/quota';
+import type { UserUsageSnapshot } from '../domain/usage-summary';
 
 /**
  * Provider-reported usage. Cache reads and writes are subsets of
@@ -137,4 +138,9 @@ export interface LlmStore {
   settleFailure(usageId: string, settlement: Settlement): Promise<boolean>;
   /** Whether an active (not invalidated) cache row with this id exists for the feature. */
   cacheEntryExists(id: string, feature: LlmFeature): Promise<boolean>;
+  /**
+   * Read only, no lock: the user's sums in the windows, with the same counting
+   * rules as `reserve` (usage summary; the reservation stays authoritative).
+   */
+  readUsage(userId: string, windows: UsageWindows): Promise<UserUsageSnapshot>;
 }

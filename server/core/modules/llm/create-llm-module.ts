@@ -5,7 +5,9 @@ import { detailsSchema } from '../../../../shared/contracts/details';
 import type { Details } from '../../../../shared/contracts/details';
 import { createGateway } from './application/gateway';
 import type { GatewayContext, GatewayFeature, GatewayResult } from './application/gateway';
+import { getUsageSummary } from './application/get-usage-summary';
 import type { LlmProvider, LlmStore } from './application/ports';
+import type { UsageSummary } from './domain/usage-summary';
 import { createDrizzleLlmStore } from './infrastructure/drizzle-llm-store';
 import { createFakeProvider, FAKE_MODEL_PREFIX } from './infrastructure/fake-provider';
 import { priceForModel } from './infrastructure/model-prices';
@@ -81,6 +83,8 @@ export type LlmModule = Readonly<{
   details: (input: DetailsV2PromptInput, context: GatewayContext) => Promise<GatewayResult<Details>>;
   /** Whether an active cache entry with this id exists for the feature (report targets, plan 4.5). Read only. */
   cacheEntryExists: (id: string, feature: 'details') => Promise<boolean>;
+  /** The user's usage in the current UTC day and whether new uncached work could be accepted. Read only. */
+  getUsageSummary: (userId: string) => Promise<UsageSummary>;
   providerId: string;
 }>;
 
@@ -115,6 +119,7 @@ export function createLlmModule(deps: LlmModuleDeps): LlmModule {
     shortTranslation: (input, context) => gateway.run(shortTranslationFeature, input, context),
     details: (input, context) => gateway.run(detailsFeature(input), input, context),
     cacheEntryExists: (id, feature) => store.cacheEntryExists(id, feature),
+    getUsageSummary: getUsageSummary({ store, clock: deps.clock, enabled: config.enabled, limits: config.limits }),
     providerId: provider.id,
   };
 }

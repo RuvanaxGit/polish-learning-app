@@ -85,6 +85,16 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     throw new ConfigError('Invalid environment configuration. E2E_AUTH_BYPASS: may only be enabled when NODE_ENV=test');
   }
 
+  // D-47: the E2E server must never reach a paid provider. The bypass flag
+  // marks the E2E server, so it requires the fake provider and no API key at
+  // all; startup fails (server/plugins/container.ts) before any request.
+  if (parsed.E2E_AUTH_BYPASS && parsed.LLM_PROVIDER !== 'fake') {
+    throw new ConfigError('Invalid environment configuration. LLM_PROVIDER: must be "fake" when E2E_AUTH_BYPASS=true');
+  }
+  if (parsed.E2E_AUTH_BYPASS && parsed.OPENAI_API_KEY !== undefined) {
+    throw new ConfigError('Invalid environment configuration. OPENAI_API_KEY: must not be set when E2E_AUTH_BYPASS=true');
+  }
+
   // Plan P-8: deterministic fixtures must never answer real users.
   if (parsed.LLM_PROVIDER === 'fake' && parsed.NODE_ENV === 'production') {
     throw new ConfigError('Invalid environment configuration. LLM_PROVIDER: "fake" is not allowed when NODE_ENV=production');

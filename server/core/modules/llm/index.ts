@@ -31,6 +31,7 @@ export { createOpenAiProvider } from './infrastructure/openai-provider';
 // (AGENTS.md security rule 3).
 
 export type { LlmLimits } from './domain/quota';
+export type { BucketUsageSummary, UsageSummary } from './domain/usage-summary';
 export type { GatewayContext, GatewayResult, LlmGateway } from './application/gateway';
 // The store is exported for integration tests and operator tooling; application code uses the module.
 export { createDrizzleLlmStore, LLM_LEDGER_LOCK } from './infrastructure/drizzle-llm-store';

@@ -69,6 +69,16 @@ function memoryStore() {
     async cacheEntryExists(id) {
       return cache.some(row => row.id === id && !row.invalidated);
     },
+    async readUsage(userId, windows) {
+      const inDay = (row: UsageRow) => row.createdAt >= windows.dayStart && row.createdAt < windows.dayEnd;
+      const requests = (bucket: UsageRow['bucket']) => usage.filter(row => row.userId === userId && row.bucket === bucket && counted.has(row.status) && inDay(row)).length;
+      return {
+        requests: { lookup: requests('lookup'), details: requests('details') },
+        userTokens: usage.filter(row => row.userId === userId && inDay(row)).reduce((sum, row) => sum + row.chargedTokens, 0),
+        dayCostMicroUsd: usage.filter(inDay).reduce((sum, row) => sum + row.chargedCost, 0),
+        monthCostMicroUsd: usage.reduce((sum, row) => sum + row.chargedCost, 0),
+      };
+    },
     async settleFailure(usageId, settlement) {
       const row = usage.find(candidate => candidate.id === usageId);
       if (!row || (row.status !== 'reserved' && row.status !== 'abandoned')) return false;

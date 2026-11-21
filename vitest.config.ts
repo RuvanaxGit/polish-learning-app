@@ -14,7 +14,8 @@ export default defineConfig({
           environment: 'node',
           // tests/eval/*.test.ts are the offline checks of the LLM evaluation
           // harness (no network). Live, paid runs use vitest.eval.config.ts.
-          include: ['server/core/**/*.test.ts', 'server/utils/**/*.test.ts', 'shared/**/*.test.ts', 'tests/eval/**/*.test.ts'],
+          // tests/support/*.test.ts check test infrastructure (E2E env guard, D-47).
+          include: ['server/core/**/*.test.ts', 'server/utils/**/*.test.ts', 'shared/**/*.test.ts', 'tests/eval/**/*.test.ts', 'tests/support/**/*.test.ts'],
         },
       },
       {

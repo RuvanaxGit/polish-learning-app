@@ -221,11 +221,12 @@ All endpoints are JSON, under `/api`, and require an authenticated session excep
 | --- | --- | --- | --- |
 | GET | `/api/health` | Readiness: `{ status, database }`, 503 when the database is down; no error details (D-26). **Implemented** | no |
 | `*` | `/api/auth/*` | Better Auth (sign-in, callback, session, sign-out). **Implemented** | no |
-| GET | `/api/me` | Current user and settings. **Implemented**; today's LLM usage and limits are added with the LLM phase | no |
+| GET | `/api/me` | Current user and settings. **Implemented**. LLM usage is a separate endpoint (plan P-6), so `/api/me` stays cheap on every navigation | no |
 | PATCH | `/api/settings` | Update settings (partial, `.strict()`). **Implemented** | no |
-| POST | `/api/dictionary/lookup` | Search: analyses + short translations | maybe (cache miss) |
-| POST | `/api/dictionary/details` | Meanings, examples, forms for a lexeme in the current language | maybe (cache miss) |
-| POST | `/api/dictionary/reports` | Report a wrong AI result | no |
+| POST | `/api/dictionary/lookup` | Search: analyses + short translations. **Implemented** (`shared/contracts/dictionary-api.ts`) | maybe (cache miss) |
+| POST | `/api/dictionary/details` | Meanings, examples, forms for a lexeme in the current language. **Implemented** | maybe (cache miss) |
+| POST | `/api/dictionary/reports` | Report a wrong AI result. **Implemented** | no |
+| GET | `/api/llm/usage` | The caller's AI usage in the current UTC day. **Implemented** (`shared/contracts/llm-usage.ts`) | no |
 | GET | `/api/vocabulary` | List with filter/sort/pagination | no |
 | POST | `/api/vocabulary` | Save lemma / form / both (idempotent per natural key) | no |
 | GET | `/api/vocabulary/:id` | Item detail, card state, review history | no |
@@ -238,6 +239,13 @@ All endpoints are JSON, under `/api`, and require an authenticated session excep
 | GET | `/api/stats/overview` | Dashboard aggregates | no |
 
 Lookup, details, and translation preview use `POST` even though they read, because a cache miss consumes quota and calls a paid API. Not exposing them as `GET` keeps them out of prefetching, link previews, and CSRF-by-image.
+
+Dictionary and usage endpoints (Phase 3 step 3.7, D-47). Handlers follow `requireUser` → shared Zod schema (`.strict()`) → one use case → explicit field-by-field mapping (`server/utils/dictionary-responses.ts`, `llm-usage-response.ts`). Lookup and details read the translation language from the user's stored settings; it is never accepted from the request (D-46). Every response sets `Cache-Control: private, no-store`.
+
+- **Lookup** `{ q }`: `q` is at most 300 characters (transport); the dictionary module enforces 1–100 code points after normalization. Both violations are `400 validation_failed` with issue path `q`. `status` is `ok` when there is at least one analysis and `no_result` otherwise (local reject of input without Latin letters, model refusal, not Polish, or a suggestion only). `isPolish` is `false` for local rejects and refusals. Partial success: analyses can come back with `translation: null` and `translationsUnavailable: { code: quota_exceeded | llm_unavailable | llm_failed, resetsAt? }` when the missing translations could not be fetched in this request. The response has no `confidence`: the projections do not store it (see D-47).
+- **Details** `{ lexemeId: uuid }`: unknown lexeme → `404`. `200 { status: 'ok', lexeme, language, source: 'ai', detailsId, details }`, where `details` is the Details v2 value (D-40) unchanged. A cached model refusal is `200 { status: 'no_details', … }`, because retrying would return the same cached answer. `detailsId` (the cache entry id) is the report target for the entry.
+- **Reports** `{ targetType, targetId (≤ 80), reason? (≤ 500 code points, nullable) }`: `201 { id }` for a new report, `200 { id }` when the caller already has an open report on the target. Reports are per user; there is no read endpoint. Malformed target → `400`, missing target → `404`.
+- **Usage**: `{ day, resetsAt, available, lookups: { used, limit, available }, details: { used, limit, available }, tokens: { used, limit } }`. A bucket is `available` exactly when the gateway's reservation decision would admit the **cheapest possible** request (1 token, 1 µUSD) and the kill switch is on. It is not a guarantee: the next request's estimate is unknown here, so a larger request can still get `429`/`503`. Top-level `available` = either bucket is available. Global budget amounts are never returned. The summary is read-only and takes no lock; the reservation stays authoritative.
 
 Error responses share one body, `{ error: { code, message, issues?, resetsAt? } }` (`shared/contracts/errors.ts`), produced only by `server/utils/api-error-mapping.ts`. Implemented mappings: validation `400 validation_failed` (with `issues`), `404 not_found`, other domain errors `400`, `429 quota_exceeded` (`QuotaExceededError`; `resetsAt` = ISO 8601 UTC start of the next quota day, included only when known), `503 llm_unavailable` (`LlmUnavailableError`: kill switch or global budget, one generic message for both), `502 llm_failed` (`LlmFailedError`: provider failure or unusable output), and `500 internal_error` for anything unexpected. LLM errors use fixed client messages: internal reasons, provider messages, and stack traces never reach the client.
 
@@ -1039,6 +1047,7 @@ Required scenario tests (also listed in [AGENTS.md](../AGENTS.md) section 5):
 Other rules:
 
 - **Fake LLM**: `LLM_PROVIDER=fake` selects a `FakeLlmProvider` that returns deterministic fixtures keyed by input and can simulate delay, timeout, invalid output, and errors. Tests and CI never call OpenAI.
+- **E2E never reaches a paid provider (D-47)**: `playwright.config.ts` loads the developer's `.env`, and Playwright starts the web server with `{ ...process.env, ...webServer.env }`. The web server env is therefore built by `tests/support/e2e-server-env.ts`: it pins `LLM_PROVIDER=fake` and the D-27 limits and removes every `OPENAI_*` variable. Config load fails (`assertSafeE2eServerEnv`) unless the effective server env passes the check. Second layer: the server refuses to start when `E2E_AUTH_BYPASS=true` with a provider other than `fake` or with `OPENAI_API_KEY` set (`config.ts`). Regression test: `tests/support/e2e-server-env.test.ts` (synthetic keys only). E2E global setup truncates the LLM and dictionary tables of the `_test` database before each run.
 - **Auth in E2E**: Google OAuth can't be automated reliably. In `NODE_ENV=test` with `E2E_AUTH_BYPASS=true` (both required, and refused in production builds by a startup check), a test-only route creates a user + session directly through Better Auth's internal adapter and sets the cookie. The real OAuth flow is checked manually before releases.
 - **Time**: the `Clock` port is injected everywhere scheduling or quotas depend on time.
 

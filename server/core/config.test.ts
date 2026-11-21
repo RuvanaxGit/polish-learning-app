@@ -88,6 +88,28 @@ describe('parseConfig', () => {
       expect(parseConfig({ ...base, NODE_ENV: 'production', LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test-placeholder' }).llm.provider).toBe('openai');
     });
 
+    it('refuses a real provider or any API key on the E2E server (bypass enabled), without printing the key', () => {
+      const e2e = { ...base, NODE_ENV: 'test', E2E_AUTH_BYPASS: 'true' };
+      const syntheticKey = `sk-proj-${'e2eSyntheticKey0'.repeat(4)}`;
+      expect(parseConfig(e2e).llm).toMatchObject({ provider: 'fake', apiKey: null });
+      for (const [env, variable] of [
+        [{ ...e2e, LLM_PROVIDER: 'openai', OPENAI_API_KEY: syntheticKey }, 'LLM_PROVIDER: must be "fake" when E2E_AUTH_BYPASS=true'],
+        [{ ...e2e, LLM_PROVIDER: 'fake', OPENAI_API_KEY: syntheticKey }, 'OPENAI_API_KEY: must not be set when E2E_AUTH_BYPASS=true'],
+        [{ ...e2e, OPENAI_API_KEY: syntheticKey }, 'OPENAI_API_KEY: must not be set when E2E_AUTH_BYPASS=true'],
+      ] as const) {
+        let thrown: unknown;
+        try {
+          parseConfig(env);
+        }
+        catch (error) {
+          thrown = error;
+        }
+        expect(thrown).toBeInstanceOf(ConfigError);
+        expect(String(thrown)).toContain(variable);
+        expect(String(thrown)).not.toContain(syntheticKey);
+      }
+    });
+
     it('requires an API key for openai and never prints it', () => {
       expect(() => parseConfig({ ...base, LLM_PROVIDER: 'openai' })).toThrow('OPENAI_API_KEY: is required when LLM_PROVIDER=openai');
       const config = parseConfig({ ...base, LLM_PROVIDER: 'openai', OPENAI_API_KEY: ' sk-test-placeholder ' });

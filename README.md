@@ -71,7 +71,7 @@ Stop the database with `docker compose stop db`. Your data lives in the `slowko_
 | `pnpm test:unit` | Unit tests only (no database) |
 | `pnpm test:integration` | Integration tests against `TEST_DATABASE_URL` (migrated first) |
 | `pnpm test:build` | Production build, then checks that it contains no test-only code (`tests/build/`) |
-| `pnpm test:e2e` | `test:build`, then the e2e build and Playwright at desktop and mobile viewports against the test database |
+| `pnpm test:e2e` | `test:build`, then the e2e build and Playwright at desktop and mobile viewports against the test database. The E2E server always uses the fake LLM provider, whatever `.env` says (D-47) |
 | `pnpm eval:smoke` / `eval:pilot` / `eval:full` | **Paid** live LLM evaluation, one stage each. Skipped unless `LLM_EVAL_LIVE` names that stage. See [tests/eval/README.md](tests/eval/README.md) |
 | `pnpm db:generate` | Generate a SQL migration from Drizzle schema changes |
 | `pnpm db:migrate` | Apply pending migrations to `DATABASE_URL` |
@@ -113,7 +113,7 @@ All values in `.env.example` are **placeholders**. Never commit real values. `.e
 | `GOOGLE_CLIENT_ID` | yes | `<your-client-id>.apps.googleusercontent.com` | Google OAuth client |
 | `GOOGLE_CLIENT_SECRET` | yes | `<your-client-secret>` | Google OAuth client secret. Server-only |
 | `ALLOWED_EMAILS` | no | `you@example.com,friend@example.com` | Seeds the sign-up allowlist at startup (insert-only; see `docs/operations.sql` to revoke) |
-| `E2E_AUTH_BYPASS` | tests only | `false` | Test-only session seeding. Startup fails if `true` outside `NODE_ENV=test`; the route only exists in the e2e build |
+| `E2E_AUTH_BYPASS` | tests only | `false` | Test-only session seeding. Startup fails if `true` outside `NODE_ENV=test`, or together with `LLM_PROVIDER` other than `fake` or any `OPENAI_API_KEY` (D-47); the route only exists in the e2e build |
 
 ### LLM (implemented in Phase 3 step 3.5)
 
