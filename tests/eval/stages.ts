@@ -1,16 +1,18 @@
 import type { TranslationLanguage } from '../../shared/contracts/settings';
 import type { ShortTranslationLexeme } from '../../server/core/modules/llm/index';
-import type { DetailsGeneration, EvalConfig, StageName } from './config';
+import type { EvalConfig, StageName } from './config';
 import { detailsExpectations } from './golden/details';
 import { goldenItem, llmBoundItems } from './golden/morphology';
 import type { GoldenItem } from './golden/morphology';
 
-// Staged evaluation (owner condition 4): smoke (3 calls) → pilot (12 words)
-// → full, each authorized separately (config.ts).
+// Staged evaluation (owner condition 4): smoke (3 calls) → pilot (29 words)
+// → full, each authorized separately (config.ts). Since step 3.10 every call
+// runs through the production gateway, so only production features are
+// planned: combined lookup, short translation, details v2 (D-50). The split
+// variant and details v1 were 3.2 research runs; their prompts stay frozen.
 
 export type PlannedStep
   = | Readonly<{ type: 'lookup'; model: string; item: GoldenItem; language: TranslationLanguage; repetition: number }>
-    | Readonly<{ type: 'split'; model: string; item: GoldenItem; language: TranslationLanguage }>
     | Readonly<{ type: 'translation'; model: string; subject: string; lexemes: readonly ShortTranslationLexeme[]; language: TranslationLanguage }>
     | Readonly<{ type: 'details'; model: string; lexeme: ShortTranslationLexeme; language: TranslationLanguage }>;
 
@@ -51,19 +53,20 @@ export const DETAILS_LEXEMES: readonly ShortTranslationLexeme[] = [
 export const PILOT_DETAILS = ['iść', 'pójść', 'mieć', 'bać się', 'dobry', 'zamek'] as const;
 
 /**
- * Lexemes of the details-only stage. v1 keeps the original 6 (reproducible);
- * v2 uses every golden details expectation, including the difficult cases
- * for the paradigm mapper (D-40).
+ * Lexemes of the details-only stage: every golden details expectation,
+ * including the difficult cases for the paradigm mapper (D-40).
  */
-export function detailsStageLexemes(generation: DetailsGeneration, subset?: readonly string[]): readonly ShortTranslationLexeme[] {
-  const all = generation === 'v1'
-    ? DETAILS_LEXEMES.filter(lexeme => (PILOT_DETAILS as readonly string[]).includes(lexeme.lemma))
-    : detailsExpectations.map(entry => entry.lexeme);
-  if (subset === undefined) return all;
+export function detailsStageLexemes(subset?: readonly string[]): readonly ShortTranslationLexeme[] {
+  const all = detailsExpectations.map(entry => entry.lexeme);
+  if (subset === undefined) {
+    return all;
+  }
   // Subset in the order given; an unknown lemma is a configuration error, never silently skipped.
   return subset.map((lemma) => {
     const lexeme = all.find(candidate => candidate.lemma === lemma);
-    if (!lexeme) throw new Error(`Lemma not in the ${generation} details set: ${lemma}`);
+    if (!lexeme) {
+      throw new Error(`Lemma not in the details set: ${lemma}`);
+    }
     return lexeme;
   });
 }
@@ -74,7 +77,9 @@ export function detailsStageLexemes(generation: DetailsGeneration, subset?: read
  * time-of-day latency drift).
  */
 export function interleavedModels(models: readonly string[], itemIndex: number): readonly string[] {
-  if (models.length === 0) return [];
+  if (models.length === 0) {
+    return [];
+  }
   const shift = itemIndex % models.length;
   return [...models.slice(shift), ...models.slice(0, shift)];
 }
@@ -84,7 +89,9 @@ export function preferredLexemes(item: GoldenItem): ShortTranslationLexeme[] {
   return (item.required ?? []).flatMap((reading) => {
     const lemma = reading.lemmas[0];
     const pos = reading.pos[0];
-    if (lemma === undefined || pos === undefined) return [];
+    if (lemma === undefined || pos === undefined) {
+      return [];
+    }
     return [{ lemma, pos, discriminator: reading.discriminators?.[0] ?? '' }];
   });
 }
@@ -95,13 +102,15 @@ export function describeLexeme(lexeme: ShortTranslationLexeme): string {
 
 function first(models: readonly string[], kind: string): string {
   const model = models[0];
-  if (model === undefined) throw new Error(`No ${kind} model configured`);
+  if (model === undefined) {
+    throw new Error(`No ${kind} model configured`);
+  }
   return model;
 }
 
 export function planStage(
   stage: StageName,
-  config: Pick<EvalConfig, 'fastModels' | 'detailModels'> & Readonly<{ detailsGeneration?: DetailsGeneration; detailsLexemes?: readonly string[] }>,
+  config: Pick<EvalConfig, 'fastModels' | 'detailModels'> & Readonly<{ detailsLexemes?: readonly string[] }>,
 ): readonly PlannedStep[] {
   const fast = first(config.fastModels, 'fast');
   const detail = first(config.detailModels, 'detail');
@@ -116,13 +125,8 @@ export function planStage(
   }
 
   if (stage === 'details') {
-    const generation = config.detailsGeneration ?? 'v2';
-    const lexemes = detailsStageLexemes(generation, config.detailsLexemes);
-    if (generation === 'v1') {
-      // Details-only rerun as run on 2026-11-17: the 6 pilot details on each detail model, no lookups.
-      return config.detailModels.flatMap(model => lexemes.map(lexeme => ({ type: 'details', model, lexeme, language: 'ru' }) as const));
-    }
-    // v2: models alternate per lexeme (fair latency comparison, as in the lookup pilot).
+    const lexemes = detailsStageLexemes(config.detailsLexemes);
+    // Models alternate per lexeme (fair latency comparison, as in the lookup pilot).
     return lexemes.flatMap((lexeme, index) => interleavedModels(config.detailModels, index)
       .map(model => ({ type: 'details', model, lexeme, language: 'ru' }) as const));
   }
@@ -137,13 +141,12 @@ export function planStage(
     ];
   }
 
-  // Full: two repetitions per fast model (stability), the split variant,
-  // uk/en translations, and details on every detail model.
+  // Full: two repetitions per fast model (stability), uk/en translations, and
+  // details on every detail model.
   const translationItems = TRANSLATION_SUBSET_IDS.map(goldenItem);
   return [
     ...[1, 2].flatMap(repetition => config.fastModels.flatMap(model =>
       llmBoundItems.map(item => ({ type: 'lookup', model, item, language: 'ru', repetition }) as const))),
-    ...llmBoundItems.map(item => ({ type: 'split', model: fast, item, language: 'ru' }) as const),
     ...(['uk', 'en'] as const).flatMap(language => translationItems.map((item) => {
       const lexemes = preferredLexemes(item);
       return { type: 'translation', model: fast, subject: item.id, lexemes, language } as const;

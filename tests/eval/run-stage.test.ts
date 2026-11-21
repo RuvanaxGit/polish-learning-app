@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   costMicroUsd,
-  detailsPrompt,
   detailsPromptFor,
   estimatedCostMicroUsd,
   estimateRequest,
@@ -11,17 +10,20 @@ import {
   UnknownModelPriceError,
 } from '../../server/core/modules/llm/index';
 import type { LlmProvider, ProviderRequest, ProviderResult, ProviderUsage } from '../../server/core/modules/llm/index';
+import { createFixedClock } from '../support/fixed-clock';
+import { createMemoryLlmStore } from '../support/memory-llm-store';
 import { createEvalBudget, EvalStop } from './budget';
-import { EVAL_DETAILS_TIMEOUT_MS, EVAL_LOOKUP_TIMEOUT_MS } from './config';
 import { costBreakdown } from './cost-breakdown';
 import { evaluationFailures } from './exit-status';
+import { createEvalGateway } from './gateway';
 import { detailsExpectations } from './golden/details';
 import { goldenItem, llmBoundItems } from './golden/morphology';
 import { formatSummary } from './report';
 import { estimatePlanCostMicroUsd, runStage } from './run-stage';
 import { detailsStageLexemes, interleavedModels, PILOT_DETAILS, PILOT_ITEM_IDS, planStage } from './stages';
 
-// Offline: a stub provider stands in for OpenAI. No network, no key.
+// Offline: every call goes through the real LLM gateway (step 3.10, D-50) with
+// a stub provider and an in-memory ledger. No network, no key, no database.
 
 const FAST = 'gpt-6-luna';
 const DETAIL = 'gpt-6.1-sol';
@@ -62,9 +64,7 @@ function validOutput(request: ProviderRequest<unknown>, input: Record<string, un
   const analysis = { lemma: text, pos: 'noun', gender: 'm3', aspect: null, form: text, tags, confidence: 'high' };
   switch (request.schemaName) {
     case 'polish_lookup': return { isPolish: true, suggestion: null, analyses: [{ ...analysis, shortTranslation: 'перевод' }] };
-    case 'polish_lookup_analysis': return { isPolish: true, suggestion: null, analyses: [analysis] };
     case 'polish_short_translations': return { items: (input.items as unknown[]).map((_, index) => ({ index, shortTranslation: 'translation' })) };
-    case 'polish_details': return { meanings: [{ translation: 'собака', explanation: null, register: null, examples: [{ pl: 'Pies śpi.', translation: 'Собака спит.' }, { pl: 'Mam psa.', translation: 'У меня есть собака.' }] }], forms: [], aspectPartner: null, notes: null };
     default: return validDetailsV2(request.schemaName, String(input.lemma ?? ''));
   }
 }
@@ -78,13 +78,23 @@ function stubProvider(respond: Responder = () => 'valid') {
       const input = JSON.parse(request.input) as Record<string, unknown>;
       const response = respond(request, input);
       if (response !== 'valid') {
-        if (response.kind === 'ok') return { ...response, output: request.schema.parse(response.output) };
-        return response;
+        if (response.kind === 'ok') {
+          return { ...response, output: request.schema.parse(response.output) };
+        }
+        return response as ProviderResult<T>;
       }
       return { kind: 'ok', output: request.schema.parse(validOutput(request, input)), usage, latencyMs: 25 };
     },
   };
   return { provider, calls };
+}
+
+/** The harness on the real gateway: stub provider, in-memory ledger. */
+function setup(respond?: Responder, store: Parameters<typeof createMemoryLlmStore>[0] = {}) {
+  const { provider, calls } = stubProvider(respond);
+  const memory = createMemoryLlmStore(store);
+  const gateway = createEvalGateway({ store: memory.store, mode: { kind: 'stub', provider }, capMicroUsd: 10_000_000, clock: createFixedClock('2026-11-21T12:00:00Z') });
+  return { gateway, calls, ledger: memory.usage };
 }
 
 const config = { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 250_000 };
@@ -95,165 +105,161 @@ function firstLookupEstimate(): number {
   return estimatedCostMicroUsd(estimateRequest({ instructions: lookupPrompt.instructions, input, schema: lookupPrompt.schema, maxOutputTokens: lookupPrompt.maxOutputTokens }), priceForModel(FAST));
 }
 
-describe('runStage: smoke', () => {
-  it('makes exactly three accounted calls and charges actual provider usage', async () => {
-    const { provider, calls } = stubProvider();
-    const report = await runStage('smoke', config, { provider, now: fixedNow });
+describe('runStage: smoke through the gateway', () => {
+  it('makes exactly three accounted calls as a system job and charges what the ledger records', async () => {
+    const { gateway, calls, ledger } = setup();
+    const report = await runStage('smoke', config, { gateway, now: fixedNow });
 
+    // Offline modes run under fake: model ids, so nothing can share a cache key with real output.
     expect(calls.map(call => [call.schemaName, call.model])).toEqual([
-      ['polish_lookup', FAST], ['polish_short_translations', FAST], ['polish_details_noun', DETAIL],
+      ['polish_lookup', `fake:${FAST}`], ['polish_short_translations', `fake:${FAST}`], ['polish_details_noun', `fake:${DETAIL}`],
     ]);
-    expect(report.records.map(record => [record.status, record.accounting])).toEqual([['ok', 'actual'], ['ok', 'actual'], ['ok', 'actual']]);
-    expect(report.spentMicroUsd).toBe(report.records.reduce((total, record) => total + record.chargedCostMicroUsd, 0));
-    expect(report.stopReason).toBeNull();
-    expect(report.skippedSteps).toBe(0);
+    expect(report.records.map(record => [record.status, record.accounting, record.source])).toEqual([['ok', 'actual', 'provider'], ['ok', 'actual', 'provider'], ['ok', 'actual', 'provider']]);
+    // One reserved-then-settled ledger row per provider call, all system jobs, and the harness counts exactly their charges.
+    expect(ledger.map(row => [row.status, row.userId])).toEqual([['succeeded', null], ['succeeded', null], ['succeeded', null]]);
+    expect(report.spentMicroUsd).toBe(ledger.reduce((total, row) => total + row.chargedCostMicroUsd, 0));
+    expect(report.records.map(record => record.chargedCostMicroUsd)).toEqual(ledger.map(row => row.chargedCostMicroUsd));
+    expect(report).toMatchObject({ provider: 'stub', stopReason: null, skippedSteps: 0 });
     // Output limits from the prompt definitions reach the provider.
     expect(calls[2]?.maxOutputTokens).toBe(detailsPromptFor('noun').maxOutputTokens);
+  });
+
+  it('uses the production prompt timeouts (no evaluation-only override exists any more)', async () => {
+    const { gateway, calls } = setup();
+    const report = await runStage('smoke', config, { gateway });
+    expect(calls.map(call => [call.schemaName, call.timeoutMs])).toEqual([
+      ['polish_lookup', lookupPrompt.timeoutMs],
+      ['polish_short_translations', shortTranslationPrompt.timeoutMs],
+      ['polish_details_noun', detailsPromptFor('noun').timeoutMs],
+    ]);
+    expect(lookupPrompt.timeoutMs).toBe(10_000);
+    expect(report.timeouts).toEqual({ lookupMs: 10_000, detailsMs: 30_000 });
+    expect(report.records[0]).toMatchObject({ timeoutMs: 10_000, productionTimeoutMs: 10_000 });
   });
 });
 
 describe('runStage: fail-closed accounting', () => {
   it('aborts before any call when a model has no recorded price', async () => {
-    const { provider, calls } = stubProvider();
-    await expect(runStage('smoke', { ...config, fastModels: ['gpt-unpriced'] }, { provider })).rejects.toThrow(UnknownModelPriceError);
+    const { gateway, calls } = setup();
+    await expect(runStage('smoke', { ...config, fastModels: ['gpt-unpriced'] }, { gateway })).rejects.toThrow(UnknownModelPriceError);
     expect(calls).toHaveLength(0);
   });
 
-  it('charges the estimate and stops when usage is unknown', async () => {
-    const { provider, calls } = stubProvider(() => ({ kind: 'error', error: 'timeout', usage: null, latencyMs: 10_000, httpStatus: null }));
-    const report = await runStage('smoke', config, { provider });
+  it('charges the estimate (as the gateway does) and stops when usage is unknown', async () => {
+    const { gateway, calls, ledger } = setup(() => ({ kind: 'error', error: 'timeout', usage: null, latencyMs: 10_000, httpStatus: null }));
+    const report = await runStage('smoke', config, { gateway });
     expect(calls).toHaveLength(1);
     expect(report.stopReason).toBe('usage_unknown');
     expect(report.skippedSteps).toBe(2);
-    expect(report.records[0]).toMatchObject({ accounting: 'estimate', chargedCostMicroUsd: firstLookupEstimate() });
+    expect(report.records[0]).toMatchObject({ status: 'provider_error', errorKind: 'timeout', accounting: 'estimate', chargedCostMicroUsd: firstLookupEstimate() });
+    expect(ledger[0]).toMatchObject({ status: 'failed', chargedCostMicroUsd: firstLookupEstimate() });
     expect(report.spentMicroUsd).toBe(firstLookupEstimate());
   });
 
   it('does not start at all when the whole plan\'s estimate exceeds the cap', async () => {
-    const { provider, calls } = stubProvider();
+    const { gateway, calls, ledger } = setup();
     const plannedEstimate = estimatePlanCostMicroUsd(planStage('smoke', config));
-    const report = await runStage('smoke', { ...config, capMicroUsd: plannedEstimate - 1 }, { provider });
+    const report = await runStage('smoke', { ...config, capMicroUsd: plannedEstimate - 1 }, { gateway });
     expect(calls).toHaveLength(0);
+    expect(ledger).toHaveLength(0);
     expect(report).toMatchObject({ stopReason: 'plan_exceeds_cap', skippedSteps: 3, spentMicroUsd: 0, plannedEstimateMicroUsd: plannedEstimate });
   });
 
   it('stops when the actual cost exceeds the estimate (estimates no longer trustworthy)', async () => {
     const huge: ProviderUsage = { inputTokens: 200_000, cachedInputTokens: 0, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0, outputTokens: 0, reasoningTokens: 0 };
-    const { provider, calls } = stubProvider((request, input) => ({ kind: 'ok', output: validOutput(request, input), usage: huge, latencyMs: 5 }));
-    const report = await runStage('smoke', { ...config, capMicroUsd: 3_000_000 }, { provider });
+    const { gateway, calls } = setup((request, input) => ({ kind: 'ok', output: validOutput(request, input), usage: huge, latencyMs: 5 }));
+    const report = await runStage('smoke', { ...config, capMicroUsd: 3_000_000 }, { gateway });
     expect(calls).toHaveLength(1);
     expect(report.stopReason).toBe('actual_cost_exceeded_estimate');
   });
 
   it('charges the estimate and stops when reported usage cannot be priced (beyond the short-context limit)', async () => {
     const longContext: ProviderUsage = { inputTokens: 300_000, cachedInputTokens: 0, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0, outputTokens: 0, reasoningTokens: 0 };
-    const { provider, calls } = stubProvider((request, input) => ({ kind: 'ok', output: validOutput(request, input), usage: longContext, latencyMs: 5 }));
-    const report = await runStage('smoke', config, { provider });
+    const { gateway, calls } = setup((request, input) => ({ kind: 'ok', output: validOutput(request, input), usage: longContext, latencyMs: 5 }));
+    const report = await runStage('smoke', config, { gateway });
     expect(calls).toHaveLength(1);
     expect(report.stopReason).toBe('accounting_error:RangeError');
     expect(report.records[0]).toMatchObject({ accounting: 'estimate', chargedCostMicroUsd: firstLookupEstimate() });
   });
 
-  it('stops on account-level provider errors even when usage is known', async () => {
+  it('stops on account-level provider errors (charged 0 by the gateway, D-45)', async () => {
     const zero: ProviderUsage = { inputTokens: 0, cachedInputTokens: 0, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0, outputTokens: 0, reasoningTokens: 0 };
-    const { provider, calls } = stubProvider(() => ({ kind: 'error', error: 'insufficient_quota', usage: zero, latencyMs: 5, httpStatus: 429 }));
-    const report = await runStage('smoke', config, { provider });
+    const { gateway, calls } = setup(() => ({ kind: 'error', error: 'insufficient_quota', usage: zero, latencyMs: 5, httpStatus: 429 }));
+    const report = await runStage('smoke', config, { gateway });
     expect(calls).toHaveLength(1);
     expect(report.stopReason).toBe('provider_insufficient_quota');
+    expect(report.records[0]).toMatchObject({ chargedCostMicroUsd: 0 });
   });
 
-  it('records billed but invalid output as a failure and keeps going', async () => {
-    const { provider, calls } = stubProvider(request => (request.schemaName === 'polish_lookup'
+  it('records billed but invalid output as a schema failure and keeps going', async () => {
+    const { gateway, calls } = setup(request => (request.schemaName === 'polish_lookup'
       ? { kind: 'error', error: 'invalid_output', usage, latencyMs: 5, httpStatus: null }
       : 'valid'));
-    const report = await runStage('smoke', config, { provider });
+    const report = await runStage('smoke', config, { gateway });
     expect(calls).toHaveLength(3);
-    expect(report.records[0]).toMatchObject({ status: 'provider_error', errorKind: 'invalid_output', accounting: 'actual' });
+    expect(report.records[0]).toMatchObject({ status: 'schema_invalid', errorKind: 'invalid_output', accounting: 'actual' });
     expect(report.scores[0]?.score.ok).toBe(false);
+  });
+
+  it('stops when the gateway refuses the reservation, and the provider is never called', async () => {
+    const { gateway, calls, ledger } = setup(undefined, { refuseBudget: true });
+    const report = await runStage('smoke', config, { gateway });
+    expect(calls).toHaveLength(0);
+    expect(ledger.map(row => row.status)).toEqual(['refused_budget']);
+    expect(report.records[0]).toMatchObject({ status: 'refused', chargedCostMicroUsd: 0 });
+    expect(report.stopReason).toBe('gateway_refused_budget');
+    expect(report.skippedSteps).toBe(2);
   });
 });
 
-// Regression (review finding 2): partial results survive unexpected exceptions.
-describe('runStage: unexpected exceptions after paid calls', () => {
-  function sequenceProvider(handlers: readonly ((request: ProviderRequest<unknown>, input: Record<string, unknown>) => ProviderResult<unknown>)[]) {
+// Regression (review finding 2): partial results survive failures after paid calls.
+describe('runStage: failures after paid calls', () => {
+  it('records a provider exception as a charged call (the gateway charges the estimate) and stops', async () => {
     let call = 0;
-    const provider: LlmProvider = {
-      id: 'sequence',
-      async complete<T>(request: ProviderRequest<T>): Promise<ProviderResult<T>> {
-        const handler = handlers[call++];
-        if (!handler) throw new Error('no more responses');
-        const result = handler(request, JSON.parse(request.input) as Record<string, unknown>);
-        // Object.assign (not spread) keeps accessor properties of the handler's result intact.
-        return (result.kind === 'ok' ? Object.assign(result, { output: request.schema.parse(result.output) }) : result) as ProviderResult<T>;
-      },
-    };
-    return provider;
-  }
-  const ok = (request: ProviderRequest<unknown>, input: Record<string, unknown>): ProviderResult<unknown> =>
-    ({ kind: 'ok', output: validOutput(request, input), usage, latencyMs: 5 });
-
-  it('records a provider exception as a charged call and stops instead of losing the report', async () => {
-    const provider = sequenceProvider([ok, () => {
-      throw new TypeError('provider bug');
-    }]);
-    const report = await runStage('smoke', config, { provider });
+    const { gateway } = setup(() => {
+      call += 1;
+      if (call === 2) {
+        throw new TypeError('provider bug');
+      }
+      return 'valid';
+    });
+    const report = await runStage('smoke', config, { gateway });
     expect(report.records.map(record => [record.status, record.accounting])).toEqual([['ok', 'actual'], ['provider_error', 'estimate']]);
-    expect(report.stopReason).toBe('provider_exception:TypeError');
+    expect(report.stopReason).toBe('usage_unknown');
     expect(report.skippedSteps).toBe(1);
     expect(report.spentMicroUsd).toBe(report.records.reduce((total, record) => total + record.chargedCostMicroUsd, 0));
   });
 
-  it('records a refine exception as a failed call with its actual cost', async () => {
-    const throwingRefine = { ...lookupPrompt, refine: () => {
-      throw new RangeError('refine bug');
-    } };
-    const { executeCall } = await import('./call');
-    const { provider } = stubProvider();
-    const budget = createEvalBudget(1_000_000);
-    const { record } = await executeCall({ provider, budget }, {
-      callId: 'x', prompt: throwingRefine, input: { key: 'psa', language: 'ru' }, model: FAST, variant: 'combined', repetition: 1, subject: 'noun-psa', language: 'ru',
-    });
-    expect(record).toMatchObject({ status: 'refine_failed', refineReason: 'exception:RangeError', accounting: 'actual' });
-    expect(budget.spentMicroUsd()).toBe(record.chargedCostMicroUsd);
-  });
-
-  it('returns the completed calls and the full spend when the run aborts unexpectedly', async () => {
-    const broken = (request: ProviderRequest<unknown>, input: Record<string, unknown>): ProviderResult<unknown> => {
-      const result = { kind: 'ok', output: validOutput(request, input), usage } as const;
-      // A malformed result whose field access throws outside the call's own guards.
-      return Object.defineProperty({ ...result }, 'latencyMs', { get: () => {
-        throw new SyntaxError('malformed result');
-      } }) as ProviderResult<unknown>;
-    };
-    const report = await runStage('smoke', config, { provider: sequenceProvider([ok, broken]) });
-    expect(report.abortReason).toBe('unexpected_error:SyntaxError');
-    expect(report.records).toHaveLength(1);
-    expect(report.skippedSteps).toBe(2);
-    // The aborted call was billed and charged: spend covers more than the recorded calls.
-    expect(report.spentMicroUsd).toBeGreaterThan(report.records[0]?.chargedCostMicroUsd ?? 0);
+  it('counts a call whose settlement failed at its estimate (the ledger row stays reserved) and stops', async () => {
+    const { gateway, ledger } = setup(undefined, { failSettlement: true });
+    const report = await runStage('smoke', config, { gateway });
+    expect(ledger.map(row => row.status)).toEqual(['reserved']);
+    expect(report.records[0]).toMatchObject({ status: 'provider_error', accounting: 'estimate', chargedCostMicroUsd: firstLookupEstimate() });
+    expect(report.stopReason).toBe('gateway_unsettled');
+    expect(report.spentMicroUsd).toBe(ledger[0]?.chargedCostMicroUsd);
   });
 });
 
-// Regression (review finding 4): expected vs. completed cases per model and variant.
+// Regression (review finding 4): expected vs. completed cases per model.
 describe('runStage: completeness', () => {
   const twoFast = { fastModels: [FAST, 'gpt-6.1-terra'], detailModels: [DETAIL], capMicroUsd: 1_000_000 };
 
   it('passes run_complete only when every planned case ran', async () => {
-    const { provider } = stubProvider();
-    const report = await runStage('pilot', twoFast, { provider });
+    const { gateway } = setup();
+    const report = await runStage('pilot', twoFast, { gateway });
     expect(report.lookupMetrics.map(entry => [entry.model, entry.completeness.value])).toEqual([[FAST, 1], ['gpt-6.1-terra', 1]]);
     expect(report.lookupMetrics.every(entry => entry.gates.find(gate => gate.name === 'run_complete')?.passed)).toBe(true);
   });
 
   it('scores details, keeps manual-review rows separate, and renders every summary section', async () => {
-    const { provider } = stubProvider();
-    const report = await runStage('pilot', twoFast, { provider });
+    const { gateway } = setup();
+    const report = await runStage('pilot', twoFast, { gateway });
     expect(report.detailsScores.map(score => score.lexeme).sort()).toEqual([...PILOT_DETAILS].sort());
     expect(report.detailsRows.length).toBeGreaterThan(0);
     expect(report.lookupMetrics[0]?.latency.calls).toBe(PILOT_ITEM_IDS.length);
     expect(report.lookupMetrics[0]?.latencyWarm.calls).toBe(PILOT_ITEM_IDS.length - 1);
     const summary = formatSummary(report);
-    for (const heading of ['Schema validity', 'Lookup: linguistic correctness', 'Details: linguistic correctness', 'Manual review pending', 'Truncation and output headroom', 'Token-cap analysis', '### Per word', '| amb-mam | A-amb |']) {
+    for (const heading of ['Schema validity', 'Lookup: linguistic correctness', 'Details: linguistic correctness', 'Manual review pending', 'Truncation and output headroom', 'Token-cap analysis', '### Per word', '| amb-mam | A-amb |', 'through the LLM gateway as a system job']) {
       expect(summary).toContain(heading);
     }
   });
@@ -262,8 +268,8 @@ describe('runStage: completeness', () => {
     // The first call costs more than estimated, so the guard stops after it.
     const overrun: ProviderUsage = { inputTokens: 200_000, cachedInputTokens: 0, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0, outputTokens: 0, reasoningTokens: 0 };
     let call = 0;
-    const { provider } = stubProvider((request, input) => (call++ === 0 ? { kind: 'ok', output: validOutput(request, input), usage: overrun, latencyMs: 5 } : 'valid'));
-    const report = await runStage('pilot', twoFast, { provider });
+    const { gateway } = setup((request, input) => (call++ === 0 ? { kind: 'ok', output: validOutput(request, input), usage: overrun, latencyMs: 5 } : 'valid'));
+    const report = await runStage('pilot', twoFast, { gateway });
     expect(report.stopReason).toBe('actual_cost_exceeded_estimate');
     const byModel = new Map(report.lookupMetrics.map(entry => [entry.model, entry]));
     expect(byModel.get(FAST)?.completeness).toMatchObject({ denominator: PILOT_ITEM_IDS.length });
@@ -273,31 +279,29 @@ describe('runStage: completeness', () => {
       expect(entry.gates.find(gate => gate.name === 'run_complete')?.passed).toBe(false);
     }
   });
+
+  it('makes a fresh provider call for every repetition (distinct cache keys), never a cache hit', async () => {
+    const { gateway, calls, ledger } = setup();
+    const items = llmBoundItems.length;
+    const report = await runStage('full', { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 3_000_000 }, { gateway });
+    expect(calls.filter(call => call.schemaName === 'polish_lookup')).toHaveLength(items * 2);
+    expect(ledger.some(row => row.status === 'cache_hit')).toBe(false);
+    expect(report.records.every(record => record.source === 'provider')).toBe(true);
+    expect(report.lookupMetrics[0]?.stability).not.toBeNull();
+  });
 });
 
-// Pilot rerun changes (owner decision 2026-11-16, option B).
-describe('runStage: evaluation-only lookup timeout', () => {
-  it('uses 30 s for lookups only, leaves production prompt timeouts unchanged, and records both', async () => {
-    const { provider, calls } = stubProvider();
-    const report = await runStage('smoke', config, { provider });
-    expect(calls.map(call => [call.schemaName, call.timeoutMs])).toEqual([
-      ['polish_lookup', EVAL_LOOKUP_TIMEOUT_MS],
-      ['polish_short_translations', shortTranslationPrompt.timeoutMs],
-      ['polish_details_noun', detailsPromptFor('noun').timeoutMs],
-    ]);
-    expect(lookupPrompt.timeoutMs).toBe(10_000);
-    expect(report.lookupTimeouts).toEqual({ evaluationMs: 30_000, productionMs: 10_000 });
-    expect(report.records[0]).toMatchObject({ timeoutMs: 30_000, productionTimeoutMs: 10_000 });
-  });
-
-  it('counts lookups slower than the 10 s production timeout even when they succeed', async () => {
+describe('runStage: production timeout diagnostics', () => {
+  it('counts lookups slower than the 10 s production timeout', async () => {
     let call = 0;
-    const { provider } = stubProvider((request, input) => {
-      if (request.schemaName !== 'polish_lookup') return 'valid';
+    const { gateway } = setup((request, input) => {
+      if (request.schemaName !== 'polish_lookup') {
+        return 'valid';
+      }
       call += 1;
       return { kind: 'ok', output: validOutput(request, input), usage, latencyMs: call % 2 === 0 ? 12_500 : 3_000 };
     });
-    const report = await runStage('pilot', { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 1_000_000 }, { provider });
+    const report = await runStage('pilot', { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 1_000_000 }, { gateway });
     const entry = report.lookupMetrics[0];
     expect(entry?.overProductionTimeout).toMatchObject({ numerator: 14, denominator: 29 });
     expect(entry?.latency.withinTarget.numerator).toBe(15);
@@ -305,21 +309,13 @@ describe('runStage: evaluation-only lookup timeout', () => {
   });
 });
 
-describe('details-only stage (owner decision 2026-11-17)', () => {
+describe('details-only stage', () => {
   const detailsConfig = { fastModels: [FAST], detailModels: ['gpt-6.1-terra'], capMicroUsd: 250_000 };
-  const v1Config = { ...detailsConfig, detailsGeneration: 'v1' } as const;
 
-  it('v1 (reproduction): plans only the 6 pilot details on the detail model and fits the $0.25 cap', () => {
-    const plan = planStage('details', v1Config);
-    expect(plan.map(step => step.type)).toEqual(Array.from({ length: 6 }, () => 'details'));
-    expect(plan.every(step => step.model === 'gpt-6.1-terra')).toBe(true);
-    expect(estimatePlanCostMicroUsd(plan, 'v1')).toBeLessThanOrEqual(250_000);
-  });
-
-  it('v2 (default): every golden details lexeme on every detail model, models alternating per lexeme', () => {
+  it('plans every golden details lexeme on every detail model, models alternating per lexeme', () => {
     const models = ['gpt-6.1-terra', FAST];
     const plan = planStage('details', { ...detailsConfig, detailModels: models });
-    const lexemes = detailsStageLexemes('v2');
+    const lexemes = detailsStageLexemes();
     expect(lexemes).toHaveLength(detailsExpectations.length);
     expect(plan).toHaveLength(lexemes.length * 2);
     for (const model of models) {
@@ -337,39 +333,21 @@ describe('details-only stage (owner decision 2026-11-17)', () => {
       'zamek:gpt-6.1-terra', `zamek:${FAST}`, `iść:${FAST}`, 'iść:gpt-6.1-terra', 'dobry:gpt-6.1-terra', `dobry:${FAST}`,
       `bać się:${FAST}`, 'bać się:gpt-6.1-terra', 'drzwi:gpt-6.1-terra', `drzwi:${FAST}`, `móc:${FAST}`, 'móc:gpt-6.1-terra',
     ]);
-    expect(estimatePlanCostMicroUsd(plan, 'v2')).toBeLessThanOrEqual(170_000);
-    expect(() => planStage('details', { ...detailsConfig, detailsLexemes: ['kot'] })).toThrow(/not in the v2 details set/u);
-  });
-
-  it('uses the 90 s evaluation-only details timeout, while other stages keep the production 30 s', async () => {
-    const details = stubProvider();
-    const report = await runStage('details', v1Config, { provider: details.provider });
-    expect(details.calls.map(call => call.timeoutMs)).toEqual(Array.from({ length: 6 }, () => EVAL_DETAILS_TIMEOUT_MS));
-    expect(report.records.every(record => record.productionTimeoutMs === detailsPrompt.timeoutMs)).toBe(true);
-    expect(detailsPrompt.timeoutMs).toBe(30_000);
-    expect(report.detailsScores).toHaveLength(6);
-    expect(formatSummary(report)).toContain('### Details per call');
-
-    const v2 = stubProvider();
-    const v2Report = await runStage('details', { ...detailsConfig, capMicroUsd: 1_000_000 }, { provider: v2.provider });
-    expect(v2.calls.every(call => call.timeoutMs === EVAL_DETAILS_TIMEOUT_MS)).toBe(true);
-    expect(v2Report.records.every(record => record.productionTimeoutMs === 30_000)).toBe(true);
-
-    const pilot = stubProvider();
-    await runStage('pilot', { ...detailsConfig, capMicroUsd: 1_000_000 }, { provider: pilot.provider });
-    expect(pilot.calls.filter(call => call.schemaName.startsWith('polish_details')).every(call => call.timeoutMs === 30_000)).toBe(true);
+    expect(estimatePlanCostMicroUsd(plan)).toBeLessThanOrEqual(170_000);
+    expect(() => planStage('details', { ...detailsConfig, detailsLexemes: ['kot'] })).toThrow(/not in the details set/u);
   });
 
   it('flags details slower than the 30 s production timeout', async () => {
-    const { provider } = stubProvider((request, input) => ({ kind: 'ok', output: validOutput(request, input), usage, latencyMs: 45_000 }));
-    // v2 plans 19 lexemes, above the $0.25 stage cap at worst-case estimates (it would fail closed); raise it for this test.
-    const report = await runStage('details', { ...detailsConfig, capMicroUsd: 1_000_000 }, { provider });
+    const { gateway } = setup((request, input) => ({ kind: 'ok', output: validOutput(request, input), usage, latencyMs: 45_000 }));
+    // 19 lexemes are above the $0.25 stage cap at worst-case estimates (it would fail closed); raise it for this test.
+    const report = await runStage('details', { ...detailsConfig, capMicroUsd: 1_000_000 }, { gateway });
     expect(formatSummary(report)).toContain('YES (> 30 s)');
+    expect(formatSummary(report)).toContain('### Details per call');
   });
 });
 
 // D-40 / owner D1: the two v1 failures (examples written into the explanation,
-// `examples: []`) replayed in the v2 shape through the fake provider.
+// `examples: []`) replayed in the v2 shape.
 describe('details v2: content completeness (replayed v1 failures)', () => {
   const detailsConfig = { fastModels: [FAST], detailModels: ['gpt-6.1-terra'], capMicroUsd: 1_000_000 };
   const zamekMeanings = [
@@ -383,19 +361,26 @@ describe('details v2: content completeness (replayed v1 failures)', () => {
   ];
 
   function replay(request: ProviderRequest<unknown>, input: Record<string, unknown>): ProviderResult<unknown> | 'valid' {
-    if (!request.schemaName.startsWith('polish_details_')) return 'valid';
+    if (!request.schemaName.startsWith('polish_details_')) {
+      return 'valid';
+    }
     const valid = validDetailsV2(request.schemaName, String(input.lemma)) as Record<string, unknown>;
-    if (input.lemma === 'zamek') return { kind: 'ok', output: { ...valid, meanings: zamekMeanings }, usage, latencyMs: 25 };
-    if (input.lemma === 'iść') return { kind: 'ok', output: { ...valid, meanings: iscMeanings }, usage, latencyMs: 25 };
+    if (input.lemma === 'zamek') {
+      return { kind: 'ok', output: { ...valid, meanings: zamekMeanings }, usage, latencyMs: 25 };
+    }
+    if (input.lemma === 'iść') {
+      return { kind: 'ok', output: { ...valid, meanings: iscMeanings }, usage, latencyMs: 25 };
+    }
     return 'valid';
   }
 
   it('rejects them as content_incomplete (not schema-invalid), keeps every other call, and fails the evaluation', async () => {
-    const { provider } = stubProvider(replay);
-    const report = await runStage('details', detailsConfig, { provider });
+    const { gateway } = setup(replay);
+    const report = await runStage('details', detailsConfig, { gateway });
     const failed = report.records.filter(record => record.status !== 'ok');
     expect(failed.map(record => [record.subject, record.status])).toEqual([['iść verb impf', 'content_incomplete'], ['zamek noun m3', 'content_incomplete']]);
-    expect(failed[1]?.refineReason).toBe('meaning_0_examples_lt_2,meaning_1_examples_lt_2,meaning_2_examples_lt_2');
+    // The gateway passes the failure category, not refine's detailed reason.
+    expect(failed[1]?.refineReason).toBe('content_incomplete');
     expect(report.records.filter(record => record.status === 'schema_invalid')).toHaveLength(0);
 
     const layers = report.detailsLayers[0];
@@ -404,7 +389,7 @@ describe('details v2: content completeness (replayed v1 failures)', () => {
 
     const failures = evaluationFailures(report);
     expect(failures).toEqual(expect.arrayContaining([
-      'details zamek noun m3 [gpt-6.1-terra]: content_incomplete (meaning_0_examples_lt_2,meaning_1_examples_lt_2,meaning_2_examples_lt_2)',
+      'details zamek noun m3 [gpt-6.1-terra]: content_incomplete (content_incomplete)',
       expect.stringMatching(/^details gpt-6\.1-terra content_complete: /),
     ]));
     const summary = formatSummary(report);
@@ -412,27 +397,11 @@ describe('details v2: content completeness (replayed v1 failures)', () => {
     expect(summary).toContain('Details: validation layers');
   });
 
-  it('v1 accepted the same defect (status ok); the independent layer-2 check still fails it', async () => {
-    const { provider } = stubProvider((request, input) => {
-      if (request.schemaName !== 'polish_details') return 'valid';
-      const meanings = input.lemma === 'zamek' ? zamekMeanings : [meaningV2];
-      return { kind: 'ok', output: { meanings, forms: [{ form: String(input.lemma), tags: { ...tags } }], aspectPartner: null, notes: null }, usage, latencyMs: 25 };
-    });
-    const report = await runStage('details', { ...detailsConfig, detailsGeneration: 'v1' }, { provider });
-    expect(report.records.every(record => record.status === 'ok')).toBe(true);
-    const zamek = report.detailsContent.find(row => row.subject === 'zamek noun m3');
-    expect(zamek?.content?.complete).toBe(false);
-    expect(zamek?.content?.problems).toEqual(expect.arrayContaining(['meaning_0_examples_lt_2']));
-    expect(evaluationFailures(report).some(failure => failure.startsWith('details gpt-6.1-terra content_complete:'))).toBe(true);
-    // The manual-review CSV shows meanings without examples instead of hiding them.
-    expect(report.detailsRows.filter(row => row.lexeme === 'zamek' && row.examplePl === '')).toHaveLength(3);
-  });
-
   it('reports a p95 above the 15 s PRD target as a failed check', async () => {
-    const { provider } = stubProvider((request, input) => (request.schemaName.startsWith('polish_details_')
+    const { gateway } = setup((request, input) => (request.schemaName.startsWith('polish_details_')
       ? { kind: 'ok', output: validDetailsV2(request.schemaName, String(input.lemma)), usage, latencyMs: 18_000 }
       : 'valid'));
-    const report = await runStage('details', detailsConfig, { provider });
+    const report = await runStage('details', detailsConfig, { gateway });
     expect(evaluationFailures(report)).toContain('details gpt-6.1-terra latency p95 18000 ms > PRD target 15000 ms');
     expect(evaluationFailures(report).some(failure => failure.includes('over the production timeout'))).toBe(false);
   });
@@ -440,8 +409,8 @@ describe('details v2: content completeness (replayed v1 failures)', () => {
 
 describe('evaluationFailures (exit status)', () => {
   it('fails an incomplete run and every failed gate, after the report exists', async () => {
-    const { provider } = stubProvider(() => ({ kind: 'error', error: 'timeout', usage: null, latencyMs: 30_000, httpStatus: null }));
-    const report = await runStage('pilot', { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 1_000_000 }, { provider });
+    const { gateway } = setup(() => ({ kind: 'error', error: 'timeout', usage: null, latencyMs: 30_000, httpStatus: null }));
+    const report = await runStage('pilot', { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 1_000_000 }, { gateway });
     const failures = evaluationFailures(report);
     expect(failures).toEqual(expect.arrayContaining(['stopped: usage_unknown', expect.stringMatching(/^incomplete: \d+ of 35 planned steps skipped$/)]));
     expect(failures.some(failure => failure.includes('completeness gate run_complete'))).toBe(true);
@@ -449,8 +418,8 @@ describe('evaluationFailures (exit status)', () => {
   });
 
   it('fails schema-valid but linguistically wrong outputs and missed details targets', async () => {
-    const { provider } = stubProvider(); // stub analyses use the input as lemma: schema-valid, mostly wrong
-    const report = await runStage('pilot', { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 1_000_000 }, { provider });
+    const { gateway } = setup(); // stub analyses use the input as lemma: schema-valid, mostly wrong
+    const report = await runStage('pilot', { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 1_000_000 }, { gateway });
     const failures = evaluationFailures(report);
     expect(failures.some(failure => failure.includes('schema gate'))).toBe(false);
     expect(failures.some(failure => failure.includes('correctness gate tier_a_lemma_recall'))).toBe(true);
@@ -458,8 +427,8 @@ describe('evaluationFailures (exit status)', () => {
   });
 
   it('passes only when the run is complete and every mandatory check passes', async () => {
-    const { provider } = stubProvider();
-    const base = await runStage('pilot', { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 1_000_000 }, { provider });
+    const { gateway } = setup();
+    const base = await runStage('pilot', { fastModels: [FAST], detailModels: [DETAIL], capMicroUsd: 1_000_000 }, { gateway });
     const perfect = {
       ...base,
       lookupMetrics: base.lookupMetrics.map(entry => ({ ...entry, gates: entry.gates.map(gate => ({ ...gate, passed: true })) })),
@@ -549,10 +518,11 @@ describe('planStage', () => {
     expect(estimatePlanCostMicroUsd(plan)).toBeLessThanOrEqual(750_000);
   });
 
-  it('full never sends locally rejected items and repeats lookups twice', () => {
+  it('full never sends locally rejected items, repeats lookups twice, and plans only production features', () => {
     const plan = planStage('full', config);
     const lookups = plan.filter(step => step.type === 'lookup');
     expect(lookups).toHaveLength(llmBoundItems.length * 2);
-    expect(plan.some(step => (step.type === 'lookup' || step.type === 'split') && step.item.localReject)).toBe(false);
+    expect(plan.some(step => step.type === 'lookup' && step.item.localReject)).toBe(false);
+    expect(new Set(plan.map(step => step.type))).toEqual(new Set(['lookup', 'translation', 'details']));
   });
 });

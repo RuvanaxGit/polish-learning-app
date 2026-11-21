@@ -30,6 +30,11 @@ describe('parseEvalConfig', () => {
     expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_LEXEMES: ' , ' })).toThrow(EvalConfigError);
   });
 
+  it('rejects the removed details v1 switch instead of silently ignoring it (step 3.10)', () => {
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_PROMPT: 'v1' })).toThrow(/LLM_EVAL_DETAILS_PROMPT/);
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_PROMPT: 'v2' })).toThrow(/no longer supported/);
+  });
+
   it('lets LLM_EVAL_CAP_USD lower the cap but never raise it', () => {
     expect(parseEvalConfig('pilot', { ...env, LLM_EVAL_CAP_USD: '0.2' }).capMicroUsd).toBe(200_000);
     expect(parseEvalConfig('pilot', { ...env, LLM_EVAL_CAP_USD: '50' }).capMicroUsd).toBe(1_000_000);

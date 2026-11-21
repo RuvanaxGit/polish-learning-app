@@ -26,7 +26,9 @@ const latencyText = (stats: LatencyStats, targetLabel = '4 s') => `p50 ${ms(stat
  * provider). Null when the output is not a details v2 value.
  */
 function paradigmShare(output: unknown): number | null {
-  if (typeof output !== 'object' || output === null || !('paradigm' in output) || !('meanings' in output)) return null;
+  if (typeof output !== 'object' || output === null || !('paradigm' in output) || !('meanings' in output)) {
+    return null;
+  }
   const paradigm = JSON.stringify(output.paradigm).length;
   const meanings = JSON.stringify(output.meanings).length;
   return paradigm + meanings === 0 ? null : paradigm / (paradigm + meanings);
@@ -46,7 +48,9 @@ function mean(records: readonly CallRecord[], pick: (record: CallRecord) => numb
 
 function groupBy(records: readonly CallRecord[]): [string, string, CallRecord[]][] {
   const groups = new Map<string, CallRecord[]>();
-  for (const record of records) groups.set(`${record.feature}|${record.model}`, [...(groups.get(`${record.feature}|${record.model}`) ?? []), record]);
+  for (const record of records) {
+    groups.set(`${record.feature}|${record.model}`, [...(groups.get(`${record.feature}|${record.model}`) ?? []), record]);
+  }
   return [...groups].map(([groupKey, group]) => {
     const [feature = '', model = ''] = groupKey.split('|');
     return [feature, model, group];
@@ -67,21 +71,26 @@ export function formatSummary(report: StageReport): string {
   lines.push(`- Spend (application estimate, not provider billing): ${usd(report.spentMicroUsd)} of cap ${usd(report.capMicroUsd)}; planned pre-call estimate ${usd(report.plannedEstimateMicroUsd)}`);
   lines.push('- Cap scope: this execution only; repeated runs each get a fresh cap. No automatic retries.');
   lines.push(`- Calls: ${records.length}; planned steps: ${report.plannedSteps}; skipped: ${report.skippedSteps}; stop reason: ${report.stopReason ?? 'none'}`);
-  if (report.abortReason) lines.push(`- **ABORTED: ${report.abortReason}** (completed calls and their costs are still listed below)`);
+  if (report.abortReason) {
+    lines.push(`- **ABORTED: ${report.abortReason}** (completed calls and their costs are still listed below)`);
+  }
   lines.push(`- Charged at the heuristic estimate (usage unknown): ${records.filter(record => record.accounting === 'estimate').length}`);
-  lines.push(`- Lookup timeout: ${report.lookupTimeouts.evaluationMs / 1000} s for this evaluation only; production timeout ${report.lookupTimeouts.productionMs / 1000} s (unchanged)`);
-  lines.push(`- Details prompt generation: ${report.detailsGeneration}`);
+  lines.push(`- Calls: through the LLM gateway as a system job (provider: ${report.provider}); every call is in the ledger (llm_usage, user_id NULL)`);
+  lines.push(`- Timeouts: production (lookup ${report.timeouts.lookupMs / 1000} s, details ${report.timeouts.detailsMs / 1000} s); a slower call is recorded as a timeout`);
+  lines.push('- Details prompt: v2 (per part of speech)');
   if (report.stage !== 'smoke') {
     const failures = evaluationFailures(report);
     lines.push(`- **Evaluation result: ${failures.length === 0 ? 'PASS' : `FAIL (${failures.length} failed checks; the command exits unsuccessfully)`}**`);
-    for (const failure of failures) lines.push(`  - ${failure}`);
+    for (const failure of failures) {
+      lines.push(`  - ${failure}`);
+    }
   }
   lines.push('');
 
-  lines.push('## Schema validity (independent of correctness)', '', '| feature | model | ok | refusal | provider error | schema invalid | content incomplete | refine failed |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('## Schema validity (independent of correctness)', '', '| feature | model | ok | refusal | provider error | schema invalid | content incomplete | refine failed | refused by gateway |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const [feature, model, group] of groupBy(records)) {
     const count = (status: CallRecord['status']) => group.filter(record => record.status === status).length;
-    lines.push(`| ${feature} | ${model} | ${count('ok')} | ${count('refusal')} | ${count('provider_error')} | ${count('schema_invalid')} | ${count('content_incomplete')} | ${count('refine_failed')} |`);
+    lines.push(`| ${feature} | ${model} | ${count('ok')} | ${count('refusal')} | ${count('provider_error')} | ${count('schema_invalid')} | ${count('content_incomplete')} | ${count('refine_failed')} | ${count('refused')} |`);
   }
   lines.push('');
 
@@ -117,12 +126,14 @@ export function formatSummary(report: StageReport): string {
       }
       lines.push(`- latency (diagnostic): ${latencyText(entry.latency)}; without the first (cold) call: ${latencyText(entry.latencyWarm)}`);
       lines.push(`- cached input share (prompt caching effect): ${pct(entry.cacheReadShare)}`);
-      lines.push(`- lookups slower than the ${report.lookupTimeouts.productionMs / 1000} s production timeout: ${pct(entry.overProductionTimeout)}`);
+      lines.push(`- lookups slower than the ${report.timeouts.lookupMs / 1000} s production timeout: ${pct(entry.overProductionTimeout)}`);
       lines.push(`- confirmed invalid lemmas returned: ${m.invalidLemmaAnalyses}`);
       lines.push('');
     }
     const invalid = report.scores.flatMap(({ model, score }) => score.invalidAnalyses.map(analysis => `${score.itemId} [${model}]: ${analysis.lemma} (${analysis.pos}): confirmed invalid lemma`));
-    if (invalid.length > 0) lines.push('Linguistic errors: confirmed invalid (invented) lemmas:', '', ...invalid.map(line => `- ${line}`), '');
+    if (invalid.length > 0) {
+      lines.push('Linguistic errors: confirmed invalid (invented) lemmas:', '', ...invalid.map(line => `- ${line}`), '');
+    }
     const combined = report.scores.filter(entry => entry.variant === 'combined' && entry.repetition === 1);
     const models = [...new Set(combined.map(entry => entry.model))];
     if (combined.length > 0) {
@@ -132,8 +143,12 @@ export function formatSummary(report: StageReport): string {
       for (const itemId of [...new Set(combined.map(entry => entry.score.itemId))]) {
         const cells = models.map((model) => {
           const score = combined.find(entry => entry.model === model && entry.score.itemId === itemId)?.score;
-          if (!score) return 'not run';
-          if (!score.ok) return '✗';
+          if (!score) {
+            return 'not run';
+          }
+          if (!score.ok) {
+            return '✗';
+          }
           const special = score.negativeCorrect !== null ? ` neg ${score.negativeCorrect ? 'ok' : 'WRONG'}` : score.suggestionCorrect !== null ? ` sugg ${score.suggestionCorrect ? 'ok' : 'WRONG'}` : '';
           return `L ${fraction(score.requiredMatched, score.requiredTotal)} · R ${fraction(score.goldenReadingsFound, score.goldenReadingsTotal)} · P ${fraction(score.analysesSupported, score.analysesReturned)} · T ${fraction(score.tagReadingsCorrect, score.tagReadingsTotal)}${special}`;
         });
@@ -143,7 +158,9 @@ export function formatSummary(report: StageReport): string {
       lines.push('');
     }
     const extras = report.scores.flatMap(({ model, score }) => score.extras.map(extra => `${score.itemId} [${model}]: ${extra.lemma} (${extra.pos}${extra.discriminator ? ` ${extra.discriminator}` : ''})`));
-    if (extras.length > 0) lines.push('Analyses with unlisted lemmas (not classified as invented; review whether each is valid or the golden set is incomplete):', '', ...extras.map(extra => `- ${extra}`), '');
+    if (extras.length > 0) {
+      lines.push('Analyses with unlisted lemmas (not classified as invented; review whether each is valid or the golden set is incomplete):', '', ...extras.map(extra => `- ${extra}`), '');
+    }
   }
 
   if (report.detailsMetrics.length > 0) {
@@ -161,13 +178,13 @@ export function formatSummary(report: StageReport): string {
 
   const detailsCalls = records.filter(record => record.feature === 'details');
   if (detailsCalls.length > 0) {
-    lines.push('### Details per call', '', '| lexeme | model | status | latency | over production timeout | output (reasoning) / limit | paradigm share of output (approx.) | meanings with >= 2 examples | cache read / write | cost |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+    lines.push('### Details per call', '', '| lexeme | model | status | latency | over production timeout | output / limit | paradigm share of output (approx.) | meanings with >= 2 examples | cache read | cost |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
     for (const record of detailsCalls) {
       const usage = record.usage;
       const over = record.latencyMs > record.productionTimeoutMs ? `YES (> ${record.productionTimeoutMs / 1000} s)` : 'no';
       const share = paradigmShare(record.output);
       const content = report.detailsContent.find(row => row.subject === record.subject && row.model === record.model)?.content ?? null;
-      lines.push(`| ${record.subject} | ${record.model} | ${record.status}${record.errorKind ? `/${record.errorKind}` : ''} | ${record.latencyMs} ms (timeout ${record.timeoutMs / 1000} s) | ${over} | ${usage ? `${usage.outputTokens} (${usage.reasoningTokens})` : 'unknown'} / ${record.estimate.maxOutputTokens} | ${share === null ? 'n/a' : `${(share * 100).toFixed(0)}%`} | ${content ? pct(content.meaningsWithExamples) : 'n/a'} | ${usage ? `${usage.cachedInputTokens} / ${usage.cacheWrite30mTokens + usage.cacheWrite12hTokens}` : 'unknown'} | ${usd(record.chargedCostMicroUsd)} (${record.accounting}) |`);
+      lines.push(`| ${record.subject} | ${record.model} | ${record.status}${record.errorKind ? `/${record.errorKind}` : ''} | ${record.latencyMs} ms (timeout ${record.timeoutMs / 1000} s) | ${over} | ${usage ? usage.outputTokens : 'unknown'} / ${record.estimate.maxOutputTokens} | ${share === null ? 'n/a' : `${(share * 100).toFixed(0)}%`} | ${content ? pct(content.meaningsWithExamples) : 'n/a'} | ${usage ? usage.cachedInputTokens : 'unknown'} | ${usd(record.chargedCostMicroUsd)} (${record.accounting}) |`);
     }
     lines.push('');
   }
@@ -177,18 +194,18 @@ export function formatSummary(report: StageReport): string {
   lines.push(`- Details meanings and example sentences: details-review.csv (${report.detailsRows.length} rows)`);
   lines.push('');
 
-  lines.push('## Tokens and cost per feature and model (provider-reported usage)', '', '| feature | model | calls | avg input | avg cached | avg cache writes | avg output (reasoning) | cost |', '| --- | --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('## Tokens and cost per feature and model (ledger usage)', '', 'Token counts are what the gateway records in llm_usage: input, cached input, output (output includes reasoning). Cache-write and reasoning token breakdowns are not recorded there; the charged cost includes them.', '', '| feature | model | calls | avg input | avg cached | avg output | cost |', '| --- | --- | --- | --- | --- | --- | --- |');
   for (const [feature, model, group] of groupBy(records)) {
     const known = group.filter(record => record.usage !== null);
-    lines.push(`| ${feature} | ${model} | ${group.length} | ${mean(known, r => r.usage?.inputTokens ?? 0)} | ${mean(known, r => r.usage?.cachedInputTokens ?? 0)} | ${mean(known, r => (r.usage?.cacheWrite30mTokens ?? 0) + (r.usage?.cacheWrite12hTokens ?? 0))} | ${mean(known, r => r.usage?.outputTokens ?? 0)} (${mean(known, r => r.usage?.reasoningTokens ?? 0)}) | ${usd(sum(group, r => r.chargedCostMicroUsd))} |`);
+    lines.push(`| ${feature} | ${model} | ${group.length} | ${mean(known, r => r.usage?.inputTokens ?? 0)} | ${mean(known, r => r.usage?.cachedInputTokens ?? 0)} | ${mean(known, r => r.usage?.outputTokens ?? 0)} | ${usd(sum(group, r => r.chargedCostMicroUsd))} |`);
   }
   lines.push('');
 
-  lines.push('## Cache accounting (caching configuration unchanged; costs in micro-USD-exact parts)', '', '| feature | model | cache reads (tokens / cost) | cache writes (tokens / cost) | write premium over input rate | plain input cost | output cost |', '| --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('## Cache accounting (caching configuration unchanged; from ledger token counts, cache writes not recorded)', '', '| feature | model | cache reads (tokens / cost) | plain input cost | output cost |', '| --- | --- | --- | --- | --- |');
   for (const [feature, model, group] of groupBy(records)) {
-    const parts = group.flatMap(record => (record.usage ? [costBreakdown(record.usage, priceForModel(record.model))] : []));
+    const parts = group.flatMap(record => (record.usage ? [costBreakdown({ ...record.usage, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0, reasoningTokens: 0 }, priceForModel(record.model))] : []));
     const total = (pick: (part: (typeof parts)[number]) => number) => parts.reduce((acc, part) => acc + pick(part), 0);
-    lines.push(`| ${feature} | ${model} | ${total(p => p.cacheReadTokens)} / ${usd(total(p => p.cacheReadMicroUsd))} | ${total(p => p.cacheWriteTokens)} / ${usd(total(p => p.cacheWriteMicroUsd))} | ${usd(total(p => p.cacheWritePremiumMicroUsd))} | ${usd(total(p => p.plainInputMicroUsd))} | ${usd(total(p => p.outputMicroUsd))} |`);
+    lines.push(`| ${feature} | ${model} | ${total(p => p.cacheReadTokens)} / ${usd(total(p => p.cacheReadMicroUsd))} | ${usd(total(p => p.plainInputMicroUsd))} | ${usd(total(p => p.outputMicroUsd))} |`);
   }
   lines.push('');
 
