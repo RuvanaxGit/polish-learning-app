@@ -7,35 +7,157 @@ import { z } from 'zod';
 // DRAFT (Phase 3 step 3.1): finalized against the golden set in the live
 // evaluation (step 3.2) before the prompts are frozen as v1.
 
-export const partsOfSpeech = ['noun', 'verb', 'adj', 'adv', 'pron', 'num', 'prep', 'conj', 'part', 'interj', 'phrase'] as const;
-/** Lexeme-level noun gender; `pt` = plural-only noun (plurale tantum). */
-export const nounGenders = ['m1', 'm2', 'm3', 'f', 'n', 'pt'] as const;
-export const verbAspects = ['impf', 'pf', 'biasp'] as const;
-/** Lexeme identity discriminator (ARCHITECTURE.md 7.3): derived by code, never free text. */
-export const discriminators = ['', 'm1', 'm2', 'm3', 'f', 'n', 'pt', 'impf', 'pf', 'biasp'] as const;
+/** Part of speech (часть речи). */
+export const partsOfSpeech = [
+  'noun', // noun (имя существительное)
+  'verb', // verb (глагол)
+  'adj', // adjective (имя прилагательное)
+  'adv', // adverb (наречие)
+  'pron', // pronoun (местоимение)
+  'num', // numeral (имя числительное)
+  'prep', // preposition (предлог)
+  'conj', // conjunction (союз)
+  'part', // particle (частица)
+  'interj', // interjection (междометие)
+  'phrase', // multi-word expression (устойчивое выражение, фразеологизм)
+] as const;
 
-/** Form-level gender; `nonvir` covers plural non-virile forms (e.g. "poszły"). */
-export const formGenders = ['m1', 'm2', 'm3', 'f', 'n', 'nonvir'] as const;
-export const grammaticalCases = ['nom', 'gen', 'dat', 'acc', 'inst', 'loc', 'voc'] as const;
-export const grammaticalNumbers = ['sg', 'pl'] as const;
-export const grammaticalPersons = ['1', '2', '3'] as const;
-export const tenses = ['present', 'past', 'future'] as const;
-export const moods = ['indicative', 'imperative', 'conditional'] as const;
-export const degrees = ['pos', 'com', 'sup'] as const;
-/** Non-finite verb forms map to the verb lemma (participles, gerund, impersonal). */
-export const verbForms = ['finite', 'infinitive', 'pact', 'ppas', 'pcon', 'pant', 'ger', 'impersonal'] as const;
+/** Lexeme-level noun gender (род имени существительного). */
+export const nounGenders = [
+  'm1', // masculine personal (мужской личный род, мужсколичный)
+  'm2', // masculine animate (мужской одушевлённый неличный род)
+  'm3', // masculine inanimate (мужской неодушевлённый род)
+  'f', // feminine (женский род)
+  'n', // neuter (средний род)
+  'pt', // plurale tantum, plural-only noun (существительное, имеющее только множественное число)
+] as const;
 
-export const confidenceLevels = ['high', 'medium', 'low'] as const;
-export const registers = ['formal', 'neutral', 'colloquial', 'vulgar'] as const;
+/** Verb aspect (вид глагола). */
+export const verbAspects = [
+  'impf', // imperfective (несовершенный вид)
+  'pf', // perfective (совершенный вид)
+  'biasp', // biaspectual (двувидовой глагол)
+] as const;
 
+/**
+ * Lexeme identity discriminator (различитель лексемы; ARCHITECTURE.md 7.3):
+ * derived by code, never free text. Values reuse noun gender and verb aspect.
+ */
+export const discriminators = [
+  '', // none: part of speech without gender or aspect (отсутствует)
+  'm1', // masculine personal (мужской личный род)
+  'm2', // masculine animate (мужской одушевлённый неличный род)
+  'm3', // masculine inanimate (мужской неодушевлённый род)
+  'f', // feminine (женский род)
+  'n', // neuter (средний род)
+  'pt', // plurale tantum (только множественное число)
+  'impf', // imperfective (несовершенный вид)
+  'pf', // perfective (совершенный вид)
+  'biasp', // biaspectual (двувидовой глагол)
+] as const;
+
+/** Form-level gender (род словоформы). */
+export const formGenders = [
+  'm1', // masculine personal (мужской личный род)
+  'm2', // masculine animate (мужской одушевлённый неличный род)
+  'm3', // masculine inanimate (мужской неодушевлённый род)
+  'f', // feminine (женский род)
+  'n', // neuter (средний род)
+  'nonvir', // non-virile plural, e.g. "poszły" (немужсколичный род во множественном числе)
+] as const;
+
+/** Grammatical case (падеж). */
+export const grammaticalCases = [
+  'nom', // nominative (именительный падеж)
+  'gen', // genitive (родительный падеж)
+  'dat', // dative (дательный падеж)
+  'acc', // accusative (винительный падеж)
+  'inst', // instrumental (творительный падеж)
+  'loc', // locative (местный падеж; соответствует русскому предложному)
+  'voc', // vocative (звательный падеж)
+] as const;
+
+/** Grammatical number (грамматическое число). */
+export const grammaticalNumbers = [
+  'sg', // singular (единственное число)
+  'pl', // plural (множественное число)
+] as const;
+
+/** Grammatical person (грамматическое лицо). */
+export const grammaticalPersons = [
+  '1', // first person (первое лицо)
+  '2', // second person (второе лицо)
+  '3', // third person (третье лицо)
+] as const;
+
+/** Tense (время глагола). */
+export const tenses = [
+  'present', // present tense (настоящее время)
+  'past', // past tense (прошедшее время)
+  'future', // future tense (будущее время)
+] as const;
+
+/** Grammatical mood (наклонение). */
+export const moods = [
+  'indicative', // indicative mood (изъявительное наклонение)
+  'imperative', // imperative mood (повелительное наклонение)
+  'conditional', // conditional mood (условное, сослагательное наклонение)
+] as const;
+
+/** Degree of comparison (степень сравнения). */
+export const degrees = [
+  'pos', // positive degree (положительная степень)
+  'com', // comparative degree (сравнительная степень)
+  'sup', // superlative degree (превосходная степень)
+] as const;
+
+/**
+ * Verb form (форма глагола). Non-finite verb forms map to the verb lemma
+ * (participles, gerund, impersonal).
+ */
+export const verbForms = [
+  'finite', // finite (personal) form (личная форма глагола)
+  'infinitive', // infinitive (инфинитив, неопределённая форма)
+  'pact', // active adjectival participle, -ący (действительное причастие)
+  'ppas', // passive adjectival participle, -ny/-ty (страдательное причастие)
+  'pcon', // contemporary adverbial participle, -ąc (деепричастие одновременности, несовершенного вида)
+  'pant', // anterior adverbial participle, -wszy (деепричастие предшествования, совершенного вида)
+  'ger', // gerund, verbal noun (отглагольное существительное)
+  'impersonal', // impersonal past form, -no/-to (безличная форма на -no/-to)
+] as const;
+
+/** Model confidence level (уровень уверенности модели). */
+export const confidenceLevels = [
+  'high', // high (высокая)
+  'medium', // medium (средняя)
+  'low', // low (низкая)
+] as const;
+
+/** Stylistic register (стилистический регистр). */
+export const registers = [
+  'formal', // formal (официальный, книжный)
+  'neutral', // neutral (нейтральный)
+  'colloquial', // colloquial (разговорный)
+  'vulgar', // vulgar (вульгарный, грубый)
+] as const;
+
+/** Part of speech (часть речи). */
 export type PartOfSpeech = typeof partsOfSpeech[number];
+/** Lexeme-level noun gender (род имени существительного). */
 export type NounGender = typeof nounGenders[number];
+/** Verb aspect (вид глагола). */
 export type VerbAspect = typeof verbAspects[number];
+/** Lexeme identity discriminator (различитель лексемы). */
 export type Discriminator = typeof discriminators[number];
+/** Form-level gender (род словоформы). */
 export type FormGender = typeof formGenders[number];
+/** Grammatical case (падеж). */
 export type GrammaticalCase = typeof grammaticalCases[number];
+/** Grammatical number (грамматическое число). */
 export type GrammaticalNumber = typeof grammaticalNumbers[number];
+/** Model confidence level (уровень уверенности модели). */
 export type Confidence = typeof confidenceLevels[number];
+/** Stylistic register (стилистический регистр). */
 export type Register = typeof registers[number];
 
 /** Fixed category order; also the order used by the tag key (shared/dictionary/tags.ts). */
