@@ -1,11 +1,11 @@
 # Architecture: Polish Learning App
 
 Status: Approved; implementation in progress (revision 4)
-Last updated: 2026-11-21
+Last updated: 2026-12-20
 
 Related documents: [PRD.md](PRD.md), [DECISIONS.md](DECISIONS.md), [../AGENTS.md](../AGENTS.md), [../README.md](../README.md)
 
-This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). Step 3.3 (2026-11-20): the `Clock` port (`server/core/shared/clock.ts`, fixed clock in `tests/support/fixed-clock.ts`), canonical JSON for cache keys (`server/core/shared/canonical-json.ts`), and the LLM errors with their 429/503/502 mappings. Step 3.4 (2026-11-20): migration `0002_dictionary_llm` with the dictionary and LLM tables (sections 7.3 and 7.6). Step 3.5 (2026-11-20): the LLM gateway (section 9.3, D-44, D-45) with config, fake provider, and the cache and ledger store. Step 3.6 (2026-11-21): the dictionary module (`server/core/modules/dictionary/`, D-46): `lookupWord` (projection reuse, cold lookup with adoption, at most one charged call per search), `getDetails` (details v2 through the gateway, no `word_forms` writes), `reportContent`, and revision-aware invalidation. Step 3.7 (2026-11-21): the dictionary and usage endpoints (section 5, D-47) and the E2E fake-provider invariant (section 13). Step 3.8 (2026-11-21): the search page, result cards, details page with paradigm tables, report dialog, and the usage card in settings (D-48). Step 3.9 (2026-11-21): this reconciliation (plan corrections C-1…C-15 applied below) and the operator SQL for the LLM and dictionary tables (section 16, `docs/operations.sql`). Step 3.10 (2026-11-21): the evaluation harness runs through the gateway as a system job, ending the D-38 exception (section 13, D-50). **Phase 3 is implemented**; known limitations are listed in DECISIONS (D-49, D-50, R-21, R-22, R-26, R-28). Not built yet: vocabulary, review, statistics (sections 6.4–6.6, 7.4–7.5). Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
+This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). Step 3.3 (2026-11-20): the `Clock` port (`server/core/shared/clock.ts`, fixed clock in `tests/support/fixed-clock.ts`), canonical JSON for cache keys (`server/core/shared/canonical-json.ts`), and the LLM errors with their 429/503/502 mappings. Step 3.4 (2026-11-20): migration `0002_dictionary_llm` with the dictionary and LLM tables (sections 7.3 and 7.6). Step 3.5 (2026-11-20): the LLM gateway (section 9.3, D-44, D-45) with config, fake provider, and the cache and ledger store. Step 3.6 (2026-11-21): the dictionary module (`server/core/modules/dictionary/`, D-46): `lookupWord` (projection reuse, cold lookup with adoption, at most one charged call per search), `getDetails` (details v2 through the gateway, no `word_forms` writes), `reportContent`, and revision-aware invalidation. Step 3.7 (2026-11-21): the dictionary and usage endpoints (section 5, D-47) and the E2E fake-provider invariant (section 13). Step 3.8 (2026-11-21): the search page, result cards, details page with paradigm tables, report dialog, and the usage card in settings (D-48). Step 3.9 (2026-11-21): this reconciliation (plan corrections C-1…C-15 applied below) and the operator SQL for the LLM and dictionary tables (section 16, `docs/operations.sql`). Step 3.10 (2026-11-21): the evaluation harness runs through the gateway as a system job, ending the D-38 exception (section 13, D-50). **Phase 3 is implemented and accepted by the owner**; known limitations are listed in DECISIONS (D-49, D-50, R-21, R-22, R-26, R-28). **Phase 4** (saved vocabulary and FSRS review, including the dashboard's study counts) was approved on 2026-12-20 (D-51–D-62; plan `.claude/plans/phase-4.md`); statistics are Phase 5. Not built yet: vocabulary, review, statistics (sections 6.4–6.6, 7.4–7.5). Where the approved Phase 4 design differs from those sections, a note at the top of the section points to the decision; the sections are rewritten as the steps implement them. Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
 
 ---
 
@@ -138,7 +138,7 @@ Paths marked `(P1)`, `(P2)`, `(P3)` exist since that phase; the rest are planned
 │     ├─ db/
 │     │  ├─ client.ts           # pg Pool + drizzle() (P1)
 │     │  ├─ health.ts           # database health check (P1)
-│     │  └─ schema/index.ts     # schema entry; one file per module + auth-schema.ts (P1: empty)
+│     │  └─ schema/index.ts     # schema entry; one file per module + auth.ts (P2: auth, identity; P3: dictionary, llm)
 │     ├─ shared/                # errors, Clock, canonical JSON, text normalization (P3)
 │     └─ modules/
 │        ├─ identity/           # settings, allowlist (P2)
@@ -196,6 +196,8 @@ Contracts in `shared/contracts/` are plain Zod and TypeScript. The client import
 
 FSRS-scheduled review is the **only** study mode in the MVP (D-19). There is no separate practice model. `cards` and `review_logs` are the whole learning data model.
 
+> **Phase 4 (approved 2026-12-20, D-57; implemented in steps 4.3–4.5).** Transaction ownership and one global lock order (advisory lock → item → card → log); vocabulary changes cards only through transaction-bound `create`, `suspend`, and `resume` functions exported by review; a card-content port defined by review and implemented by vocabulary (no import cycle); and one documented, select-only exception that lets vocabulary read `cards` for sorting and display. The `stats` module is Phase 5 (D-51); the dashboard's study counts come from review (D-62).
+
 Rules:
 
 - A module calls another module only through that module's `index.ts` exports, never by reaching into its `domain/` or `infrastructure/`.
@@ -239,6 +241,8 @@ All endpoints are JSON, under `/api`, and require an authenticated session excep
 | GET | `/api/review/queue` | Today's counts + next cards with interval previews | no |
 | POST | `/api/review/answers` | Record rating (idempotent by `clientReviewId`); returns updated card and next queue head | no |
 | GET | `/api/stats/overview` | Dashboard aggregates | no |
+
+Phase 4 (D-51) builds the vocabulary and review endpoints, with the contracts in DECISIONS D-55 and D-56 and plan sections 5.C and 5.F; `GET /api/review/queue?limit=0` returns counts only, for the dashboard (D-62). `GET /api/stats/overview` is Phase 5.
 
 Lookup, details, and translation preview use `POST` even though they read, because a cache miss consumes quota and calls a paid API. Not exposing them as `GET` keeps them out of prefetching, link previews, and CSRF-by-image.
 
@@ -336,6 +340,8 @@ Details never modify saved vocabulary items.
 
 ### 6.4 Save to vocabulary
 
+> **Superseded in part by D-54 (approved 2026-12-20; step 4.3).** One form item per user, lexeme, and normalized spelling, holding every reading the server resolves (not only the client's `wordFormIds`); snapshots of lemma, part of speech, and tags; a server-derived `translation_source`; `409 translation_language_changed` when the language the user saw differs from settings. This section is rewritten when step 4.3 is implemented.
+
 ```mermaid
 sequenceDiagram
   participant B as Browser
@@ -356,6 +362,8 @@ sequenceDiagram
 - `ON CONFLICT DO NOTHING` on the partial unique indexes makes double clicks and parallel tabs safe. Existing items are returned unchanged. Their translation is **not** overwritten by a repeated save.
 
 ### 6.5 Review answer
+
+> **Superseded in part by D-55 and D-62 (approved 2026-12-20; step 4.5).** The answer carries `expectedVersion`; a submission is identified by user, `clientReviewId`, card, version, and rating; the transaction takes a per-user advisory lock and refuses suspended, changed, or not-yet-due cards and new cards over the daily limit (all `409`); the local day start is computed in Node (D-59). This section is rewritten when step 4.5 is implemented.
 
 ```mermaid
 sequenceDiagram
@@ -386,6 +394,8 @@ sequenceDiagram
   Cards in a learning step that are not yet due are reported as "coming back in N minutes", so the client can poll when the next one becomes due.
 
 ### 6.6 Re-translate a saved item into the current language
+
+> **Superseded in part by D-56 (approved 2026-12-20; step 4.4).** The proposal is identified by the `lexeme_translations` revision; the item's concurrency token is an integer `version`; confirm validates the dictionary row at the read immediately before the vocabulary transaction (accepted race, R-33). This section is rewritten when step 4.4 is implemented.
 
 1. `POST /api/vocabulary/:id/translation-preview`: loads the item (scoped by user), takes the user's current language, and reads `lexeme_translations` or runs the `short_translation` feature through the gateway (counts toward the lookup limit on a cache miss). It returns `{ proposedTranslation, language, currentTranslation, currentSource, requiresOverwriteConfirmation, itemVersion }`. Nothing is written to the item.
 2. `PUT /api/vocabulary/:id/translation` with `{ translation, language, confirmOverwriteEdited, expectedVersion }`:
@@ -418,7 +428,7 @@ All four tables use `id uuid DEFAULT uuidv7()` and `timestamptz` columns. The CL
 - `account` (id, user_id, provider_id, account_id = Google `sub`, tokens (encrypted), ...), plus `UNIQUE (provider_id, account_id)` (not in Better Auth's default schema)
 - `verification` (OAuth state and similar short-lived records)
 
-The schema is generated once with the Better Auth CLI into `server/core/db/schema/auth-schema.ts` and then owned by our migrations. It is regenerated only when Better Auth config or plugins change.
+The schema lives in `server/core/db/schema/auth.ts`. Its field names match Better Auth's core schema, and it is owned by our migrations. It changes only when Better Auth config or plugins change. `tests/integration/auth-lifecycle.test.ts` runs sign-in, session, and sign-out through Better Auth against it, with database-generated UUIDv7 IDs.
 
 ### 7.2 Identity
 
@@ -553,6 +563,8 @@ The tag vocabulary in `tags` mirrors the categories of the NKJP/SGJP tagset (cas
 
 ### 7.4 Vocabulary
 
+> **Superseded in part by D-58 (approved 2026-12-20; migration `0003`, step 4.2).** Adds `lemma`, `pos`, `discriminator`, `form_key`, `form_tags`, and `version`; drops `translation_updated_at`; form uniqueness becomes `(user_id, lexeme_id, form_key)`; adds `UNIQUE (id, user_id)` for the cards' composite key. This section is rewritten when step 4.2 is implemented.
+
 ```text
 vocabulary_items
   id                     uuid PK
@@ -581,6 +593,8 @@ vocabulary_items
 - The translation snapshot is the only source for the card's answer. Changing it requires a user action: an edit (`translation_source = 'edited'`), or a confirmed re-translation (section 6.6).
 
 ### 7.5 Review
+
+> **Superseded in part by D-52, D-53, and D-58 (approved 2026-12-20; migration `0003`, step 4.2).** `cards` gets `version`, `due_at`, `learning_step`, a composite key `(vocabulary_item_id, user_id)`, and `UNIQUE (id, user_id)`; `review_logs` gets `card_version`, `state_after`, the learning steps before and after, `desired_retention`, a composite key `(card_id, user_id)`, and `UNIQUE (card_id, card_version)`. FSRS-6 via `ts-fsrs` 6.0.1; recognition cards only. Fields the step 4.1 round-trip tests prove necessary are added before the migration. This section is rewritten when step 4.2 is implemented.
 
 ```text
 cards

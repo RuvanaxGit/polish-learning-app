@@ -1,6 +1,6 @@
 # Phase 3 — Dictionary & LLM Integration: implementation plan
 
-Status: **revision 2, for owner review. Implementation is not authorized.** Revision 2 answers the six review points and replaces the implementation sequence. The base plan (revision 1, below it) still applies wherever revision 2 doesn't override it; overridden sections are marked **⟶ R2**.
+Status: **historical. Revision 2 was approved (D-36) and fully implemented (steps 3.0–3.10); Phase 3 is accepted by the owner.** Later changes are recorded in `docs/DECISIONS.md`; notably, D-51 moved `ts-fsrs` and FSRS review from Phase 5 into Phase 4 (plan `.claude/plans/phase-4.md`). Revision 2 answers the six review points and replaces the implementation sequence. The base plan (revision 1, below it) still applies wherever revision 2 doesn't override it; overridden sections are marked **⟶ R2**.
 Legend: **[A D-xx]** = existing approved decision · **[P-n]** = new proposal needing owner approval · **[C-n]** = contradiction found between docs and implementation.
 
 ---

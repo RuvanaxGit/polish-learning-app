@@ -167,7 +167,7 @@ export const contentReports = pgTable('content_reports', {
   id: uuid().primaryKey().default(sql`uuidv7()`),
   userId: uuid().notNull().references(() => user.id, { onDelete: 'cascade' }),
   targetType: text().notNull(),
-  // Lexeme or word form id, '<lexemeId>:<language>' for translations, or a cache key for details.
+  // Lexeme or word form id, '<lexemeId>:<language>' for translations, or the details cache entry id (llm_cache.id) for details.
   targetId: text().notNull(),
   reason: text(),
   status: text().notNull().default('open'),

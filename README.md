@@ -2,7 +2,7 @@
 
 A responsive web app for learning Polish vocabulary. Look up words and inflected forms, get short translations and detailed explanations in your language (Russian, Ukrainian, or English), save the dictionary form or the exact form you met, and review with FSRS spaced repetition.
 
-> **Status: implementation, Phase 3 (dictionary and LLM) implemented, final review pending.** Google sign-in with an invite allowlist, settings, and the dictionary work: search with grammatical analyses and short translations, details (meanings, examples, forms), problem reports, and today's AI usage in Settings, all through a cached, quota-checked LLM gateway. Saving words, review, and statistics come in later phases. See [docs/PRD.md](docs/PRD.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+> **Status: implementation. Phase 3 (dictionary and LLM) is done; Phase 4 (saved vocabulary and FSRS review) is planned and approved, built step by step.** Google sign-in with an invite allowlist, settings, and the dictionary work: search with grammatical analyses and short translations, details (meanings, examples, forms), problem reports, and today's AI usage in Settings, all through a cached, quota-checked LLM gateway. Saving words and review come in Phase 4, statistics in Phase 5. See [docs/PRD.md](docs/PRD.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Stack
 
