@@ -26,15 +26,21 @@ function normalizedPathname(path: string): string {
 }
 
 export function isGuardedRequest(method: string, path: string): boolean {
-  if (!MUTATING_METHODS.has(method.toUpperCase())) return false;
+  if (!MUTATING_METHODS.has(method.toUpperCase())) {
+    return false;
+  }
   const pathname = normalizedPathname(path);
-  if (!pathname.startsWith('/api/')) return false;
+  if (!pathname.startsWith('/api/')) {
+    return false;
+  }
   // Better Auth applies its own origin, Fetch Metadata, and state checks to its routes.
   return pathname !== AUTH_BASE_PATH && !pathname.startsWith(`${AUTH_BASE_PATH}/`);
 }
 
 function isJson(contentType: string | null): boolean {
-  if (contentType === null) return false;
+  if (contentType === null) {
+    return false;
+  }
   const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase();
   return mediaType === 'application/json';
 }
@@ -43,16 +49,26 @@ export function checkMutationRequest(
   request: MutationRequest,
   isTrustedOrigin: (origin: string) => boolean,
 ): GuardDecision {
-  if (!isGuardedRequest(request.method, request.path)) return { allowed: true };
+  if (!isGuardedRequest(request.method, request.path)) {
+    return { allowed: true };
+  }
 
-  if (request.origin === null || request.origin === '') return { allowed: false, reason: 'origin_missing' };
-  if (!isTrustedOrigin(request.origin)) return { allowed: false, reason: 'origin_untrusted' };
-  if (request.secFetchSite?.toLowerCase() === 'cross-site') return { allowed: false, reason: 'cross_site' };
+  if (request.origin === null || request.origin === '') {
+    return { allowed: false, reason: 'origin_missing' };
+  }
+  if (!isTrustedOrigin(request.origin)) {
+    return { allowed: false, reason: 'origin_untrusted' };
+  }
+  if (request.secFetchSite?.toLowerCase() === 'cross-site') {
+    return { allowed: false, reason: 'cross_site' };
+  }
 
   // Form posts (the classic CSRF vector) can't send application/json. A body-less
   // DELETE has no content type, and a cross-site form can't send DELETE.
   const bodyRequired = request.method.toUpperCase() !== 'DELETE' || request.hasBody;
-  if (bodyRequired && !isJson(request.contentType)) return { allowed: false, reason: 'not_json' };
+  if (bodyRequired && !isJson(request.contentType)) {
+    return { allowed: false, reason: 'not_json' };
+  }
 
   return { allowed: true };
 }

@@ -20,7 +20,9 @@ export async function requireUser(event: H3Event): Promise<AuthenticatedUser> {
   for (const cookie of headers.getSetCookie()) {
     appendResponseHeader(event, 'set-cookie', cookie);
   }
-  if (!response) throw new HttpFailure(401, 'unauthenticated', 'Authentication required');
+  if (!response) {
+    throw new HttpFailure(401, 'unauthenticated', 'Authentication required');
+  }
 
   return {
     userId: response.user.id,

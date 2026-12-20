@@ -2,3 +2,5 @@
 // One file per module (ARCHITECTURE.md section 7).
 export * from './auth';
 export * from './identity';
+export * from './dictionary';
+export * from './llm';

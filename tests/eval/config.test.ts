@@ -21,6 +21,20 @@ describe('parseEvalConfig', () => {
     expect(parseEvalConfig('full', env).capMicroUsd).toBe(3_000_000);
   });
 
+  it('accepts a details lexeme subset of golden lemmas only, never arbitrary words', () => {
+    expect(parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_LEXEMES: 'zamek, iść,dobry, bać się ,drzwi,móc' }).detailsLexemes)
+      .toEqual(['zamek', 'iść', 'dobry', 'bać się', 'drzwi', 'móc']);
+    expect(parseEvalConfig('details', env).detailsLexemes).toBeUndefined();
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_LEXEMES: 'zamek,kot' })).toThrow(EvalConfigError);
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_LEXEMES: 'zamek,zamek' })).toThrow(EvalConfigError);
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_LEXEMES: ' , ' })).toThrow(EvalConfigError);
+  });
+
+  it('rejects the removed details v1 switch instead of silently ignoring it (step 3.10)', () => {
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_PROMPT: 'v1' })).toThrow(/LLM_EVAL_DETAILS_PROMPT/);
+    expect(() => parseEvalConfig('details', { ...env, LLM_EVAL_DETAILS_PROMPT: 'v2' })).toThrow(/no longer supported/);
+  });
+
   it('lets LLM_EVAL_CAP_USD lower the cap but never raise it', () => {
     expect(parseEvalConfig('pilot', { ...env, LLM_EVAL_CAP_USD: '0.2' }).capMicroUsd).toBe(200_000);
     expect(parseEvalConfig('pilot', { ...env, LLM_EVAL_CAP_USD: '50' }).capMicroUsd).toBe(1_000_000);

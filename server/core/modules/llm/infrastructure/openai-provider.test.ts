@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import type { ProviderRequest } from '../application/ports';
 import { detailsPrompt } from '../prompts/details.v1';
+import { detailsV2Prompts } from '../prompts/details.v2';
 import { lookupAnalysisOnlyPrompt } from '../prompts/lookup-analysis-only.v1';
 import { lookupPrompt } from '../prompts/lookup.v1';
 import { shortTranslationPrompt } from '../prompts/short-translation.v1';
@@ -48,7 +49,9 @@ function stub(result: unknown | (() => never)) {
     responses: {
       create: async (body, options) => {
         calls.push({ body, options });
-        if (typeof result === 'function') return (result as () => never)();
+        if (typeof result === 'function') {
+          return (result as () => never)();
+        }
         return result;
       },
     },
@@ -77,9 +80,19 @@ describe('openai provider adapter', () => {
     expect(await provider.complete(request)).toEqual({
       kind: 'ok',
       output: { answer: 'ok' },
-      usage: { inputTokens: 120, cachedInputTokens: 20, outputTokens: 40, reasoningTokens: 10 },
+      usage: { inputTokens: 120, cachedInputTokens: 20, cacheWrite30mTokens: 0, cacheWrite12hTokens: 0, outputTokens: 40, reasoningTokens: 10 },
       latencyMs: 0,
     });
+  });
+
+  it('reports cache writes by retention, charging unattributed writes as 12-hour', async () => {
+    const withWrites = { ...usage, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 90, cache_write_tokens_details: { ttl_30m_tokens: 60, ttl_12h_tokens: 20 } } };
+    const { provider } = stub({ status: 'completed', output: [message('{"answer":"ok"}')], usage: withWrites });
+    expect(await provider.complete(request)).toMatchObject({ usage: { cacheWrite30mTokens: 60, cacheWrite12hTokens: 30 } });
+
+    const noBreakdown = { ...usage, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 50 } };
+    const second = stub({ status: 'completed', output: [message('{"answer":"ok"}')], usage: noBreakdown });
+    expect(await second.provider.complete(request)).toMatchObject({ usage: { cacheWrite30mTokens: 0, cacheWrite12hTokens: 50 } });
   });
 
   it('reports schema-invalid or unparseable output as invalid_output but keeps the billed usage', async () => {
@@ -138,7 +151,7 @@ describe('classifyProviderError', () => {
 // Offline compatibility check of every prompt schema with the SDK's strict
 // Structured Outputs conversion (Zod 4). The live smoke test confirms the API side.
 describe('structured output schema conversion', () => {
-  const prompts = [lookupPrompt, lookupAnalysisOnlyPrompt, shortTranslationPrompt, detailsPrompt];
+  const prompts = [lookupPrompt, lookupAnalysisOnlyPrompt, shortTranslationPrompt, detailsPrompt, ...detailsV2Prompts];
 
   type JsonSchema = { type?: unknown; properties?: Record<string, JsonSchema>; required?: string[]; additionalProperties?: unknown; items?: JsonSchema; anyOf?: JsonSchema[] };
 
@@ -146,10 +159,16 @@ describe('structured output schema conversion', () => {
     if (node.type === 'object' && node.properties) {
       expect(node.additionalProperties, `${path} additionalProperties`).toBe(false);
       expect([...(node.required ?? [])].sort(), `${path} required`).toEqual(Object.keys(node.properties).sort());
-      for (const [key, child] of Object.entries(node.properties)) assertStrict(child, `${path}.${key}`);
+      for (const [key, child] of Object.entries(node.properties)) {
+        assertStrict(child, `${path}.${key}`);
+      }
     }
-    if (node.items) assertStrict(node.items, `${path}[]`);
-    for (const option of node.anyOf ?? []) assertStrict(option, path);
+    if (node.items) {
+      assertStrict(node.items, `${path}[]`);
+    }
+    for (const option of node.anyOf ?? []) {
+      assertStrict(option, path);
+    }
   }
 
   it.each(prompts.map(prompt => [prompt.schemaName, prompt] as const))('%s converts to a strict JSON schema', (_name, prompt) => {

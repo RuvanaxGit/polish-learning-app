@@ -19,8 +19,8 @@
             :to="link.to"
             :icon="link.icon"
             :aria-label="link.label"
-            :aria-current="route.path === link.to ? 'page' : undefined"
-            :variant="route.path === link.to ? 'soft' : 'ghost'"
+            :aria-current="isActive(link) ? 'page' : undefined"
+            :variant="isActive(link) ? 'soft' : 'ghost'"
             color="neutral"
           >
             <span class="hidden sm:inline">{{ link.label }}</span>
@@ -54,9 +54,15 @@ const hydrated = useHydrated();
 
 // Only pages that exist are linked; unbuilt features get no nav entry (D-20 rule).
 const links = [
-  { label: t.nav.dashboard, icon: 'i-lucide-layout-dashboard', to: '/' },
-  { label: t.nav.settings, icon: 'i-lucide-settings', to: '/settings' },
+  { label: t.nav.dashboard, icon: 'i-lucide-layout-dashboard', to: '/', section: [] },
+  // Dictionary entries are reached from search results, so they belong to the Search section.
+  { label: t.nav.search, icon: 'i-lucide-search', to: '/search', section: ['/dictionary/'] },
+  { label: t.nav.settings, icon: 'i-lucide-settings', to: '/settings', section: [] },
 ];
+
+function isActive(link: (typeof links)[number]): boolean {
+  return route.path === link.to || link.section.some(prefix => route.path.startsWith(prefix));
+}
 
 const signingOut = ref(false);
 async function onSignOut() {

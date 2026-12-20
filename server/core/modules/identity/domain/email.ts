@@ -18,8 +18,12 @@ export function parseAllowlistEntries(entries: readonly string[]): ParsedAllowli
   let invalidCount = 0;
   for (const entry of entries) {
     const email = normalizeEmail(entry);
-    if (email === null) invalidCount += 1;
-    else emails.add(email);
+    if (email === null) {
+      invalidCount += 1;
+    }
+    else {
+      emails.add(email);
+    }
   }
   return { emails: [...emails], invalidCount };
 }

@@ -9,7 +9,9 @@ type Row = typeof userSettings.$inferSelect;
 function toDomain(row: Row): UserSettings {
   // The CHECK constraints guarantee these values; narrowing here keeps the
   // domain type exact instead of plain `string`.
-  if (row.uiLocale !== 'en') throw new Error(`Unexpected ui_locale in user_settings`);
+  if (row.uiLocale !== 'en') {
+    throw new Error(`Unexpected ui_locale in user_settings`);
+  }
   if (row.translationLanguage !== 'ru' && row.translationLanguage !== 'en' && row.translationLanguage !== 'uk') {
     throw new Error(`Unexpected translation_language in user_settings`);
   }
@@ -29,7 +31,9 @@ export function createDrizzleUserSettingsRepository(db: Database): UserSettingsR
   async function getOrCreate(userId: string): Promise<UserSettings> {
     await db.insert(userSettings).values({ userId }).onConflictDoNothing();
     const [row] = await db.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1);
-    if (!row) throw new Error('user_settings row missing after insert');
+    if (!row) {
+      throw new Error('user_settings row missing after insert');
+    }
     return toDomain(row);
   }
 
@@ -41,7 +45,9 @@ export function createDrizzleUserSettingsRepository(db: Database): UserSettingsR
         .set({ ...changes, updatedAt: sql`now()` })
         .where(eq(userSettings.userId, userId))
         .returning();
-      if (!row) throw new Error('user_settings row missing during update');
+      if (!row) {
+        throw new Error('user_settings row missing during update');
+      }
       return toDomain(row);
     },
   };

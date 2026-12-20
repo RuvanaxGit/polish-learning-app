@@ -11,6 +11,8 @@ export type SeededUser = Readonly<{ userId: string; email: string }>;
  */
 export async function signInAsNewUser(request: APIRequestContext, baseURL: string): Promise<SeededUser> {
   const response = await request.post(E2E_SESSION_ROUTE, { headers: { origin: baseURL }, data: {} });
-  if (response.status() !== 201) throw new Error(`E2E session route returned ${response.status()}`);
+  if (response.status() !== 201) {
+    throw new Error(`E2E session route returned ${response.status()}`);
+  }
   return await response.json() as SeededUser;
 }

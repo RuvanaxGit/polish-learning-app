@@ -3,7 +3,9 @@ import { defineConfig } from 'vitest/config';
 
 // Vitest only exposes VITE_* variables by itself. Variables already set in
 // the environment take precedence over the file.
-if (existsSync('.env')) process.loadEnvFile('.env');
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
 
 export default defineConfig({
   test: {
@@ -14,7 +16,8 @@ export default defineConfig({
           environment: 'node',
           // tests/eval/*.test.ts are the offline checks of the LLM evaluation
           // harness (no network). Live, paid runs use vitest.eval.config.ts.
-          include: ['server/core/**/*.test.ts', 'server/utils/**/*.test.ts', 'shared/**/*.test.ts', 'tests/eval/**/*.test.ts'],
+          // tests/support/*.test.ts check test infrastructure (E2E env guard, D-47).
+          include: ['server/core/**/*.test.ts', 'server/utils/**/*.test.ts', 'shared/**/*.test.ts', 'tests/eval/**/*.test.ts', 'tests/support/**/*.test.ts'],
         },
       },
       {

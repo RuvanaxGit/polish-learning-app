@@ -3,7 +3,9 @@ import { defineConfig } from 'drizzle-kit';
 
 // drizzle-kit does not read .env itself. Variables already set in the
 // environment take precedence over the file.
-if (existsSync('.env')) process.loadEnvFile('.env');
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
 
 const url = process.env.DATABASE_URL;
 if (!url) {

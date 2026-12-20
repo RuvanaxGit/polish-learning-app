@@ -57,10 +57,14 @@ export const shortTranslationPrompt: PromptDefinition<ShortTranslationInput, Sho
         return { ok: false, reason: 'invalid_or_duplicate_index', warnings };
       }
       const shortTranslation = cleanText(item.shortTranslation, MAX_SHORT_TRANSLATION_LENGTH);
-      if (shortTranslation === null) return { ok: false, reason: `invalid_translation_${item.index}`, warnings };
+      if (shortTranslation === null) {
+        return { ok: false, reason: `invalid_translation_${item.index}`, warnings };
+      }
       byIndex.set(item.index, shortTranslation);
     }
-    if (byIndex.size !== input.lexemes.length) return { ok: false, reason: 'missing_items', warnings };
+    if (byIndex.size !== input.lexemes.length) {
+      return { ok: false, reason: 'missing_items', warnings };
+    }
     const items = [...byIndex].sort(([a], [b]) => a - b).map(([index, shortTranslation]) => ({ index, shortTranslation }));
     return { ok: true, value: { items }, warnings };
   },

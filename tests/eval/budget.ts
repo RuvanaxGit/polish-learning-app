@@ -35,7 +35,9 @@ export type EvalBudget = Readonly<{
 }>;
 
 export function createEvalBudget(capMicroUsd: number): EvalBudget {
-  if (!Number.isSafeInteger(capMicroUsd) || capMicroUsd <= 0) throw new RangeError('Budget cap must be a positive integer (micro-USD)');
+  if (!Number.isSafeInteger(capMicroUsd) || capMicroUsd <= 0) {
+    throw new RangeError('Budget cap must be a positive integer (micro-USD)');
+  }
   let spent = 0;
   let stopReason: string | null = null;
 
@@ -44,14 +46,18 @@ export function createEvalBudget(capMicroUsd: number): EvalBudget {
     spentMicroUsd: () => spent,
     stopReason: () => stopReason,
     authorize(estimatedCostMicroUsd) {
-      if (stopReason !== null) throw new EvalStop(stopReason);
+      if (stopReason !== null) {
+        throw new EvalStop(stopReason);
+      }
       if (spent + estimatedCostMicroUsd > capMicroUsd) {
         stopReason = 'cap_reached';
         throw new EvalStop(stopReason);
       }
     },
     settle(chargedMicroUsd) {
-      if (!Number.isSafeInteger(chargedMicroUsd) || chargedMicroUsd < 0) throw new RangeError('Charge must be a non-negative integer');
+      if (!Number.isSafeInteger(chargedMicroUsd) || chargedMicroUsd < 0) {
+        throw new RangeError('Charge must be a non-negative integer');
+      }
       spent += chargedMicroUsd;
     },
     stop(reason) {

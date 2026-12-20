@@ -27,11 +27,17 @@ export function defineApiHandler<T>(handler: (event: H3Event<EventHandlerRequest
 /** Reads a JSON body with a size limit. Validation is the caller's job. */
 export async function readJsonBody(event: H3Event): Promise<unknown> {
   const declaredLength = Number(getRequestHeader(event, 'content-length') ?? '0');
-  if (declaredLength > MAX_JSON_BODY_BYTES) throw new HttpFailure(413, 'payload_too_large', 'Request body too large');
+  if (declaredLength > MAX_JSON_BODY_BYTES) {
+    throw new HttpFailure(413, 'payload_too_large', 'Request body too large');
+  }
 
   const raw = await readRawBody(event, 'utf8');
-  if (raw === undefined || raw === '') throw new HttpFailure(400, 'invalid_json', 'Request body must be JSON');
-  if (Buffer.byteLength(raw, 'utf8') > MAX_JSON_BODY_BYTES) throw new HttpFailure(413, 'payload_too_large', 'Request body too large');
+  if (raw === undefined || raw === '') {
+    throw new HttpFailure(400, 'invalid_json', 'Request body must be JSON');
+  }
+  if (Buffer.byteLength(raw, 'utf8') > MAX_JSON_BODY_BYTES) {
+    throw new HttpFailure(413, 'payload_too_large', 'Request body too large');
+  }
   try {
     return JSON.parse(raw) as unknown;
   }

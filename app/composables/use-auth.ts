@@ -6,7 +6,9 @@ let client: AuthClient | undefined;
 // Browser-only: sign-in redirects to Google and sign-out posts with the
 // browser's cookie and Origin, which Better Auth checks.
 function authClient(): AuthClient {
-  if (import.meta.server) throw new Error('The auth client is browser-only');
+  if (import.meta.server) {
+    throw new Error('The auth client is browser-only');
+  }
   client ??= createAuthClient({ basePath: '/api/auth' });
   return client;
 }

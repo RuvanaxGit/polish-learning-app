@@ -29,7 +29,14 @@ export interface ResponsesClient {
 // Unknown keys are stripped; only what the adapter needs is described.
 const usageSchema = z.object({
   input_tokens: z.int().nonnegative(),
-  input_tokens_details: z.object({ cached_tokens: z.int().nonnegative().nullish() }).nullish(),
+  input_tokens_details: z.object({
+    cached_tokens: z.int().nonnegative().nullish(),
+    cache_write_tokens: z.int().nonnegative().nullish(),
+    cache_write_tokens_details: z.object({
+      ttl_30m_tokens: z.int().nonnegative().nullish(),
+      ttl_12h_tokens: z.int().nonnegative().nullish(),
+    }).nullish(),
+  }).nullish(),
   output_tokens: z.int().nonnegative(),
   output_tokens_details: z.object({ reasoning_tokens: z.int().nonnegative().nullish() }).nullish(),
 });
@@ -44,10 +51,18 @@ const responseSchema = z.object({
 });
 
 function toUsage(usage: z.infer<typeof usageSchema> | null | undefined): ProviderUsage | null {
-  if (!usage) return null;
+  if (!usage) {
+    return null;
+  }
+  const details = usage.input_tokens_details;
+  const writes = details?.cache_write_tokens ?? 0;
+  const write30m = Math.min(details?.cache_write_tokens_details?.ttl_30m_tokens ?? 0, writes);
   return {
     inputTokens: usage.input_tokens,
-    cachedInputTokens: usage.input_tokens_details?.cached_tokens ?? 0,
+    cachedInputTokens: details?.cached_tokens ?? 0,
+    cacheWrite30mTokens: write30m,
+    // Writes not attributed to 30-minute retention are charged at the costlier 12-hour rate.
+    cacheWrite12hTokens: writes - write30m,
     outputTokens: usage.output_tokens,
     reasoningTokens: usage.output_tokens_details?.reasoning_tokens ?? 0,
   };
@@ -56,17 +71,25 @@ function toUsage(usage: z.infer<typeof usageSchema> | null | undefined): Provide
 /** Maps SDK errors to normalized kinds. Order matters: subclasses first. */
 export function classifyProviderError(error: unknown): { kind: ProviderErrorKind; httpStatus: number | null } {
   const httpStatus = error instanceof APIError && typeof error.status === 'number' ? error.status : null;
-  if (error instanceof APIConnectionTimeoutError) return { kind: 'timeout', httpStatus };
-  if (error instanceof APIConnectionError) return { kind: 'network', httpStatus };
+  if (error instanceof APIConnectionTimeoutError) {
+    return { kind: 'timeout', httpStatus };
+  }
+  if (error instanceof APIConnectionError) {
+    return { kind: 'network', httpStatus };
+  }
   if (error instanceof RateLimitError) {
     return { kind: error.code === 'insufficient_quota' ? 'insufficient_quota' : 'rate_limited', httpStatus };
   }
-  if (error instanceof AuthenticationError || error instanceof PermissionDeniedError) return { kind: 'auth', httpStatus };
+  if (error instanceof AuthenticationError || error instanceof PermissionDeniedError) {
+    return { kind: 'auth', httpStatus };
+  }
   if (error instanceof BadRequestError || error instanceof NotFoundError
     || error instanceof UnprocessableEntityError || error instanceof ConflictError) {
     return { kind: 'bad_request', httpStatus };
   }
-  if (error instanceof InternalServerError || (httpStatus !== null && httpStatus >= 500)) return { kind: 'server', httpStatus };
+  if (error instanceof InternalServerError || (httpStatus !== null && httpStatus >= 500)) {
+    return { kind: 'server', httpStatus };
+  }
   return { kind: 'unknown', httpStatus };
 }
 
@@ -100,20 +123,28 @@ export function createOpenAiProviderWithClient(client: ResponsesClient, now: () 
       }
 
       const parsed = responseSchema.safeParse(raw);
-      if (!parsed.success) return { kind: 'error', error: 'unknown', usage: null, latencyMs: latency(), httpStatus: null };
+      if (!parsed.success) {
+        return { kind: 'error', error: 'unknown', usage: null, latencyMs: latency(), httpStatus: null };
+      }
       const response = parsed.data;
       const usage = toUsage(response.usage);
 
-      if (response.status === 'incomplete') return { kind: 'error', error: 'incomplete', usage, latencyMs: latency(), httpStatus: null };
+      if (response.status === 'incomplete') {
+        return { kind: 'error', error: 'incomplete', usage, latencyMs: latency(), httpStatus: null };
+      }
       if (response.status && response.status !== 'completed') {
         return { kind: 'error', error: 'unknown', usage, latencyMs: latency(), httpStatus: null };
       }
 
       const contents = response.output.filter(item => item.type === 'message').flatMap(item => item.content ?? []);
-      if (contents.some(content => content.type === 'refusal')) return { kind: 'refusal', usage, latencyMs: latency() };
+      if (contents.some(content => content.type === 'refusal')) {
+        return { kind: 'refusal', usage, latencyMs: latency() };
+      }
 
       const text = contents.find(content => content.type === 'output_text')?.text;
-      if (text === undefined) return { kind: 'error', error: 'invalid_output', usage, latencyMs: latency(), httpStatus: null };
+      if (text === undefined) {
+        return { kind: 'error', error: 'invalid_output', usage, latencyMs: latency(), httpStatus: null };
+      }
 
       let json: unknown;
       try {
@@ -123,7 +154,9 @@ export function createOpenAiProviderWithClient(client: ResponsesClient, now: () 
         return { kind: 'error', error: 'invalid_output', usage, latencyMs: latency(), httpStatus: null };
       }
       const output = request.schema.safeParse(json);
-      if (!output.success) return { kind: 'error', error: 'invalid_output', usage, latencyMs: latency(), httpStatus: null };
+      if (!output.success) {
+        return { kind: 'error', error: 'invalid_output', usage, latencyMs: latency(), httpStatus: null };
+      }
       return { kind: 'ok', output: output.data, usage, latencyMs: latency() };
     },
   };

@@ -15,7 +15,11 @@ export type LexemeGrammar = Readonly<{
  * validation needs it too, and llm must not depend on dictionary.
  */
 export function deriveDiscriminator(grammar: LexemeGrammar): Discriminator | null {
-  if (grammar.pos === 'noun') return grammar.gender;
-  if (grammar.pos === 'verb') return grammar.aspect;
+  if (grammar.pos === 'noun') {
+    return grammar.gender;
+  }
+  if (grammar.pos === 'verb') {
+    return grammar.aspect;
+  }
   return '';
 }

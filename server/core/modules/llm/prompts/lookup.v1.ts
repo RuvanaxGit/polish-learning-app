@@ -4,9 +4,10 @@ import type { PromptDefinition } from '../domain/prompt';
 import { analysisCoreShape, LEMMA_RULES, POLISH_RULES, refineAnalyses, refineSuggestion } from './analysis';
 import { cleanText, DATA_ONLY_RULE, LANGUAGE_NAMES } from './common';
 
-// DRAFT until the live evaluation freezes it (Phase 3 step 3.2). Bump the
+// Frozen in step 3.2 (D-43; fingerprint in frozen-versions.test.ts). Bump the
 // version on any change to instructions, schema, or refine logic.
-export const LOOKUP_PROMPT_VERSION = 'lookup-1-draft.1';
+// draft.2 (2026-11-20, owner-approved): canonical tags in refine (D-41); instructions unchanged.
+export const LOOKUP_PROMPT_VERSION = 'lookup-1-draft.2';
 export const MAX_SHORT_TRANSLATION_LENGTH = 300;
 
 export type LookupPromptInput = Readonly<{
@@ -54,7 +55,9 @@ export const lookupPrompt: PromptDefinition<LookupPromptInput, LookupOutput> = {
     const warnings: string[] = [];
     const suggestion = refineSuggestion(output.suggestion, input.key, warnings);
     if (!output.isPolish) {
-      if (output.analyses.length > 0) warnings.push('analyses_ignored_not_polish');
+      if (output.analyses.length > 0) {
+        warnings.push('analyses_ignored_not_polish');
+      }
       return { ok: true, value: { isPolish: false, suggestion, analyses: [] }, warnings };
     }
     const refined = refineAnalyses(output.analyses, input.key, (analysis, index, extraWarnings) => {
@@ -66,7 +69,9 @@ export const lookupPrompt: PromptDefinition<LookupPromptInput, LookupOutput> = {
       return { ...analysis, shortTranslation };
     });
     warnings.push(...refined.warnings);
-    if (refined.droppedAll) return { ok: false, reason: 'all_analyses_invalid', warnings };
+    if (refined.droppedAll) {
+      return { ok: false, reason: 'all_analyses_invalid', warnings };
+    }
     return { ok: true, value: { isPolish: true, suggestion, analyses: refined.analyses }, warnings };
   },
 };

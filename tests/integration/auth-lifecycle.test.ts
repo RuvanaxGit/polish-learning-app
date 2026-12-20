@@ -161,7 +161,9 @@ describe('Better Auth with database-generated UUIDv7 IDs', () => {
 
     for (const origin of ['https://evil.example', null]) {
       const headers = jar.headers({ 'content-type': 'application/json' });
-      if (origin) headers.set('origin', origin);
+      if (origin) {
+        headers.set('origin', origin);
+      }
       const response = await container.auth.handler(new Request('http://localhost:3000/api/auth/sign-out', { method: 'POST', headers, body: '{}' }));
       expect(response.status).toBe(403);
     }

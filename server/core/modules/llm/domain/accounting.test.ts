@@ -3,7 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { costMicroUsd, estimatedCostMicroUsd, estimateRequest, usdToMicroUsd } from './accounting';
 import type { ModelPrice } from './accounting';
 
-const price: ModelPrice = { inputUsdPerMTok: 1, cachedInputUsdPerMTok: 0.25, outputUsdPerMTok: 5 };
+const price: ModelPrice = {
+  inputUsdPerMTok: 1,
+  cachedInputUsdPerMTok: 0.25,
+  cacheWrite30mUsdPerMTok: null,
+  cacheWrite12hUsdPerMTok: null,
+  outputUsdPerMTok: 5,
+  maxInputTokens: 272_000,
+};
+const withWrites: ModelPrice = { ...price, cacheWrite30mUsdPerMTok: 1.25, cacheWrite12hUsdPerMTok: 2.5 };
 
 describe('costMicroUsd', () => {
   it('prices uncached input, cached input, and output separately', () => {
@@ -12,7 +20,7 @@ describe('costMicroUsd', () => {
   });
 
   it('rounds up to whole micro-USD', () => {
-    const cheap: ModelPrice = { inputUsdPerMTok: 0.1, cachedInputUsdPerMTok: null, outputUsdPerMTok: 0.5 };
+    const cheap: ModelPrice = { ...price, inputUsdPerMTok: 0.1, cachedInputUsdPerMTok: null, outputUsdPerMTok: 0.5 };
     expect(costMicroUsd({ inputTokens: 1, cachedInputTokens: 0, outputTokens: 0 }, cheap)).toBe(1);
     expect(costMicroUsd({ inputTokens: 15, cachedInputTokens: 0, outputTokens: 1 }, cheap)).toBe(2); // 1.5 + 0.5
   });
@@ -24,6 +32,19 @@ describe('costMicroUsd', () => {
 
   it('never counts more cached tokens than input tokens', () => {
     expect(costMicroUsd({ inputTokens: 100, cachedInputTokens: 500, outputTokens: 0 }, price)).toBe(25);
+  });
+
+  it('charges cache writes at their retention rate (as part of input)', () => {
+    // 1,000 input: 200 cache reads × 0.25, 300 written 30m × 1.25, 100 written 12h × 2.5, 400 plain × 1
+    expect(costMicroUsd({ inputTokens: 1000, cachedInputTokens: 200, cacheWrite30mTokens: 300, cacheWrite12hTokens: 100, outputTokens: 0 }, withWrites))
+      .toBe(50 + 375 + 250 + 400);
+  });
+
+  it('fails closed for cache writes without a recorded price, and above the context limit', () => {
+    expect(() => costMicroUsd({ inputTokens: 100, cachedInputTokens: 0, cacheWrite12hTokens: 50, outputTokens: 0 }, price)).toThrow(RangeError);
+    expect(costMicroUsd({ inputTokens: 100, cachedInputTokens: 0, cacheWrite12hTokens: 0, outputTokens: 0 }, price)).toBe(100);
+    expect(() => costMicroUsd({ inputTokens: 272_001, cachedInputTokens: 0, outputTokens: 0 }, price)).toThrow(RangeError);
+    expect(() => estimatedCostMicroUsd({ inputTokens: 272_001, maxOutputTokens: 10 }, price)).toThrow(RangeError);
   });
 
   it('rejects invalid token counts and prices', () => {
@@ -52,6 +73,13 @@ describe('estimateRequest', () => {
   it('prices the estimate as all-uncached input plus maximum output', () => {
     const estimate = { inputTokens: 1000, maxOutputTokens: 1000 };
     expect(estimatedCostMicroUsd(estimate, price)).toBe(1000 + 5000);
+  });
+
+  it('prices estimated input at the most expensive input-side rate (cache writes included)', () => {
+    const estimate = { inputTokens: 1000, maxOutputTokens: 0 };
+    expect(estimatedCostMicroUsd(estimate, withWrites)).toBe(2500);
+    const allWritten = costMicroUsd({ inputTokens: 1000, cachedInputTokens: 0, cacheWrite12hTokens: 1000, outputTokens: 0 }, withWrites);
+    expect(allWritten).toBeLessThanOrEqual(estimatedCostMicroUsd(estimate, withWrites));
   });
 
   // Heuristic, not a guaranteed bound (see estimateRequest): the eval stops when an actual cost exceeds it.

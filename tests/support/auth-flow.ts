@@ -13,8 +13,12 @@ export class CookieJar {
       const name = pair.slice(0, separator).trim();
       const value = pair.slice(separator + 1).trim();
       const expired = value === '' || attributes.some(attribute => /^\s*max-age=0\s*$/i.test(attribute));
-      if (expired) this.cookies.delete(name);
-      else this.cookies.set(name, value);
+      if (expired) {
+        this.cookies.delete(name);
+      }
+      else {
+        this.cookies.set(name, value);
+      }
     }
   }
 
@@ -25,7 +29,9 @@ export class CookieJar {
   headers(extra: Record<string, string> = {}): Headers {
     const headers = new Headers(extra);
     const cookie = this.header();
-    if (cookie !== '') headers.set('cookie', cookie);
+    if (cookie !== '') {
+      headers.set('cookie', cookie);
+    }
     return headers;
   }
 }
@@ -42,11 +48,15 @@ export async function signInWithGoogle(auth: Auth, google: FakeGoogle, profile: 
     headers: jar.headers({ 'content-type': 'application/json', 'origin': TEST_BASE_URL }),
     body: JSON.stringify({ provider: 'google', callbackURL: '/', errorCallbackURL: '/login' }),
   }));
-  if (start.status !== 200) throw new Error(`sign-in/social returned ${start.status}`);
+  if (start.status !== 200) {
+    throw new Error(`sign-in/social returned ${start.status}`);
+  }
   jar.absorb(start);
   const { url } = await start.json() as { url: string };
   const state = new URL(url).searchParams.get('state');
-  if (!state) throw new Error('Google authorization URL has no state');
+  if (!state) {
+    throw new Error('Google authorization URL has no state');
+  }
 
   const code = google.issueCode(profile);
   const callback = await auth.handler(new Request(

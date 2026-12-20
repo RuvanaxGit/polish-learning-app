@@ -1,11 +1,11 @@
 # Architecture: Polish Learning App
 
-Status: Approved; implementation in progress (revision 3)
-Last updated: 2026-11-10
+Status: Approved; implementation in progress (revision 4)
+Last updated: 2026-11-21
 
 Related documents: [PRD.md](PRD.md), [DECISIONS.md](DECISIONS.md), [../AGENTS.md](../AGENTS.md), [../README.md](../README.md)
 
-This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). The gateway, dictionary module, and database tables are not built yet. Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
+This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). Step 3.3 (2026-11-20): the `Clock` port (`server/core/shared/clock.ts`, fixed clock in `tests/support/fixed-clock.ts`), canonical JSON for cache keys (`server/core/shared/canonical-json.ts`), and the LLM errors with their 429/503/502 mappings. Step 3.4 (2026-11-20): migration `0002_dictionary_llm` with the dictionary and LLM tables (sections 7.3 and 7.6). Step 3.5 (2026-11-20): the LLM gateway (section 9.3, D-44, D-45) with config, fake provider, and the cache and ledger store. Step 3.6 (2026-11-21): the dictionary module (`server/core/modules/dictionary/`, D-46): `lookupWord` (projection reuse, cold lookup with adoption, at most one charged call per search), `getDetails` (details v2 through the gateway, no `word_forms` writes), `reportContent`, and revision-aware invalidation. Step 3.7 (2026-11-21): the dictionary and usage endpoints (section 5, D-47) and the E2E fake-provider invariant (section 13). Step 3.8 (2026-11-21): the search page, result cards, details page with paradigm tables, report dialog, and the usage card in settings (D-48). Step 3.9 (2026-11-21): this reconciliation (plan corrections C-1…C-15 applied below) and the operator SQL for the LLM and dictionary tables (section 16, `docs/operations.sql`). Step 3.10 (2026-11-21): the evaluation harness runs through the gateway as a system job, ending the D-38 exception (section 13, D-50). **Phase 3 is implemented**; known limitations are listed in DECISIONS (D-49, D-50, R-21, R-22, R-26, R-28). Not built yet: vocabulary, review, statistics (sections 6.4–6.6, 7.4–7.5). Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
 
 ---
 
@@ -50,7 +50,7 @@ Versions checked against official sources on 2026-11-08. Exact versions are pinn
 | ORM | Drizzle ORM + drizzle-kit | 0.45.x stable (1.0 is at rc.5) | Driver: `node-postgres` (`pg`). See [DECISIONS.md](DECISIONS.md) OD-01. |
 | Auth | Better Auth | 1.7.x | Core library mounted directly, Drizzle adapter, Google provider ([Nuxt integration](https://better-auth.com/docs/integrations/nuxt), [Google](https://better-auth.com/docs/authentication/google), [security](https://better-auth.com/docs/reference/security)). |
 | Spaced repetition | ts-fsrs | 6.x | v6 supports FSRS-3 … FSRS-7; `DefaultScheduler` defaults to FSRS-7 ([updates](https://open-spaced-repetition.github.io/ts-fsrs/updates/)). See OD-02. |
-| LLM | OpenAI (`openai` SDK) | current | Responses API, `responses.parse()` + `zodTextFormat()` ([structured outputs](https://github.com/openai/openai-node/blob/main/docs/structured-outputs.md)). |
+| LLM | OpenAI (`openai` SDK) | 7.56.0 (D-37) | Responses API, `responses.create()` + `zodTextFormat()` ([structured outputs](https://github.com/openai/openai-node/blob/main/docs/structured-outputs.md)); output validated by the adapter. |
 | Type checking | TypeScript + vue-tsc | TS 6.0.x, vue-tsc 3.x | Not TS 7: the native compiler is not supported by `vue-tsc` / `nuxt typecheck` (D-23). |
 | Unit/integration tests | Vitest | current | |
 | E2E tests | Playwright | current | |
@@ -110,26 +110,27 @@ The single package is enough while there is one deployable. When the backend is 
 
 ## 3. Repository layout
 
-Paths marked `(P1)` exist since Phase 1; the rest are planned.
+Paths marked `(P1)`, `(P2)`, `(P3)` exist since that phase; the rest are planned.
 
 ```text
 .
 ├─ app/                         # Nuxt 4 app directory (client + SSR) (P1)
-│  ├─ pages/                    # index = dashboard, the default landing page (P1, D-18); review, search, vocabulary, settings, login
-│  ├─ components/
-│  ├─ composables/              # useUiStrings (P1); useApi, useAuth, useReviewSession, ...
+│  ├─ pages/                    # index = dashboard, the default landing page (P1, D-18); settings, login (P2); search, dictionary/[lexemeId] (P3); review, vocabulary
+│  ├─ components/               # dictionary/ (results, details, paradigm tables, report dialog), settings/LlmUsageCard (P3)
+│  ├─ composables/              # useUiStrings (P1); useAuth, useSettingsApi (P2); useDictionaryApi (P3); useReviewSession, ...
 │  ├─ locales/en.ts             # all UI strings (prepares later i18n) (P1)
 │  ├─ layouts/                  # default.vue (P1)
 │  ├─ middleware/auth.global.ts # redirects signed-out users to /login, signed-in users away from it (P2)
 │  └─ assets/css/main.css       # @import "tailwindcss"; @import "@nuxt/ui"; (P1)
 ├─ shared/
-│  └─ contracts/                # Zod request/response schemas used by client and server (P1: health.ts)
+│  ├─ contracts/                # Zod request/response schemas used by client and server (P1: health.ts; P3: dictionary-api.ts, llm-usage.ts, details.ts, paradigm.ts)
+│  └─ dictionary/               # pure grammar helpers shared by server and client: tags, discriminator, paradigm expansion, conditional, search query (P3, D-39)
 ├─ server/
-│  ├─ api/                      # thin Nitro handlers (see section 5) (P1: health.get.ts)
-│  │  └─ auth/[...all].ts       # Better Auth mount
-│  ├─ middleware/               # origin check for mutating /api requests (never reads the body)
+│  ├─ api/                      # thin Nitro handlers (see section 5) (P1: health.get.ts; P2: me, settings; P3: dictionary/*, llm/usage)
+│  │  └─ auth/[...all].ts       # Better Auth mount (P2)
+│  ├─ middleware/               # origin check for mutating /api requests (never reads the body) (P2)
 │  ├─ plugins/container.ts      # builds the container at startup, disposes it on close (P1)
-│  ├─ utils/                    # useContainer() (P1); requireUser(event), toHttpError()
+│  ├─ utils/                    # useContainer() (P1); requireUser, defineApiHandler, error mapping (P2); parseRequest, response mappers (P3)
 │  └─ core/                     # framework-independent code (no Nuxt/h3 imports)
 │     ├─ container.ts           # composition root (P1)
 │     ├─ config.ts              # typed config parsed from process.env with Zod (P1, D-24)
@@ -138,26 +139,28 @@ Paths marked `(P1)` exist since Phase 1; the rest are planned.
 │     │  ├─ client.ts           # pg Pool + drizzle() (P1)
 │     │  ├─ health.ts           # database health check (P1)
 │     │  └─ schema/index.ts     # schema entry; one file per module + auth-schema.ts (P1: empty)
-│     ├─ shared/                # errors, Result, Clock, ids, text normalization
+│     ├─ shared/                # errors, Clock, canonical JSON, text normalization (P3)
 │     └─ modules/
 │        ├─ identity/           # settings, allowlist (P2)
-│        ├─ dictionary/         # lookup, details, morphology port, lexeme identity, reports
+│        ├─ dictionary/         # lookup, details, reports, projections, invalidation (P3, D-46)
 │        ├─ vocabulary/
 │        ├─ review/             # cards, FSRS scheduling, review queue
 │        ├─ stats/
-│        └─ llm/                # gateway, OpenAI adapter, cache, usage, quotas, prompts
-├─ drizzle/                     # generated SQL migrations (committed) (P1: empty journal)
-├─ docs/operations.sql          # operator queries and procedures (section 16), added with implementation
+│        └─ llm/                # gateway, providers (OpenAI, fake), cache and ledger store, quotas, prompts, usage summary (P3)
+├─ drizzle/                     # generated SQL migrations (committed) (P2: 0000, 0001; P3: 0002)
+├─ docs/operations.sql          # operator procedures (section 16); every block runs in an integration test (P2, P3)
 ├─ docker/postgres/initdb/      # first-start init scripts, creates <db>_test (P1)
 ├─ tests/
-│  ├─ support/                  # test DB URL guard, migration helper (P1)
+│  ├─ support/                  # test DB guards (URL and live connection), migration helper, E2E server env (P1, P3)
 │  ├─ integration/              # Vitest against Docker Postgres (P1)
+│  ├─ build/                    # production build safety checks (P2)
+│  ├─ eval/                     # LLM evaluation harness, through the gateway as a system job; offline tests in `pnpm test`, paid stages owner-run only (P3, D-50)
 │  └─ e2e/                      # Playwright, desktop + mobile projects (P1)
 ├─ docker-compose.yml           # (P1)
 ├─ drizzle.config.ts            # (P1)
 ├─ eslint.config.mjs            # includes the boundary rules of AGENTS.md section 3 (P1)
 ├─ nuxt.config.ts               # (P1)
-├─ vitest.config.ts             # projects: unit, integration (P1)
+├─ vitest.config.ts             # projects: unit, build, integration (P1); vitest.eval.config.ts for paid stages (P3)
 ├─ playwright.config.ts         # (P1)
 └─ .env.example                 # (P1)
 ```
@@ -185,11 +188,11 @@ Contracts in `shared/contracts/` are plain Zod and TypeScript. The client import
 | Module | Responsibility | Owns tables | Depends on |
 | --- | --- | --- | --- |
 | `identity` | User settings, allowlist, "who am I" | `user_settings`, `allowed_emails` (plus Better Auth tables, owned by `auth`) | shared |
-| `dictionary` | Lookup (normalize, analyze, translate), details, lexeme identity, problem reports, `MorphologyProvider` port | `lexemes`, `word_forms`, `morph_lookups`, `morph_lookup_results`, `lexeme_translations`, `content_reports` | llm, shared |
+| `dictionary` | Lookup (normalize, analyze, translate), details, lexeme identity, problem reports, invalidation. **Implemented (P3, D-46)** | `lexemes`, `word_forms`, `morph_lookups`, `morph_lookup_results`, `lexeme_translations`, `content_reports` | llm, shared. The translation language is passed in by the caller (the API handler reads it from identity's settings), so dictionary does not depend on identity (D-46, plan C-12) |
 | `vocabulary` | Saving lemma/form/both, translation snapshots, listing, editing, re-translation, archiving, deleting | `vocabulary_items` | dictionary (read lexeme/form/translation by id), review (create/suspend cards), shared |
 | `review` | Cards, FSRS scheduling, review queue, answers | `cards`, `review_logs` | identity (settings), shared |
 | `stats` | Read-only aggregates over review data | none (reads `cards`, `review_logs`, `vocabulary_items`) | shared |
-| `llm` | `LlmGateway`, OpenAI adapter, prompt registry, cache, single-flight, usage tracking, quotas | `llm_cache`, `llm_usage` | identity (per-user limit overrides), shared |
+| `llm` | `LlmGateway`, OpenAI and fake providers, prompts, cache, single-flight, usage ledger, quotas, usage summary. **Implemented (P3, D-44, D-45)** | `llm_cache`, `llm_usage` | shared. Per-user limit overrides, which would have needed identity, are deferred (plan P-7, D-49) |
 
 FSRS-scheduled review is the **only** study mode in the MVP (D-19). There is no separate practice model. `cards` and `review_logs` are the whole learning data model.
 
@@ -197,7 +200,7 @@ Rules:
 
 - A module calls another module only through that module's `index.ts` exports, never by reaching into its `domain/` or `infrastructure/`.
 - Modules do not query other modules' tables directly. The one exception is `stats`, which is an explicitly read-only reporting module and may read `review` and `vocabulary` tables.
-- Cross-module writes that must be atomic (for example "save vocabulary item + create card", or "LLM cache insert + dictionary projections") go through a `UnitOfWork` port that passes one Drizzle transaction to the repositories involved.
+- Cross-module writes that must be atomic (for example "save vocabulary item + create card", Phase 4) go through a `UnitOfWork` port that passes one Drizzle transaction to the repositories involved. The LLM cache insert and the dictionary projections are **not** such a write: the dictionary module projects the stored output in its own transaction after the gateway has committed, and a failed projection rebuilds itself from the cache at no LLM cost (plan P-1, C-1; D-46).
 - These rules are enforced with ESLint `no-restricted-imports` patterns (no extra dependency) and checked in code review.
 
 ```mermaid
@@ -206,7 +209,6 @@ flowchart TD
   vocabulary --> review
   dictionary --> llm
   review --> identity
-  llm --> identity
   stats -.read only.-> review
   stats -.read only.-> vocabulary
 ```
@@ -221,11 +223,12 @@ All endpoints are JSON, under `/api`, and require an authenticated session excep
 | --- | --- | --- | --- |
 | GET | `/api/health` | Readiness: `{ status, database }`, 503 when the database is down; no error details (D-26). **Implemented** | no |
 | `*` | `/api/auth/*` | Better Auth (sign-in, callback, session, sign-out). **Implemented** | no |
-| GET | `/api/me` | Current user and settings. **Implemented**; today's LLM usage and limits are added with the LLM phase | no |
+| GET | `/api/me` | Current user and settings. **Implemented**. LLM usage is a separate endpoint (plan P-6), so `/api/me` stays cheap on every navigation | no |
 | PATCH | `/api/settings` | Update settings (partial, `.strict()`). **Implemented** | no |
-| POST | `/api/dictionary/lookup` | Search: analyses + short translations | maybe (cache miss) |
-| POST | `/api/dictionary/details` | Meanings, examples, forms for a lexeme in the current language | maybe (cache miss) |
-| POST | `/api/dictionary/reports` | Report a wrong AI result | no |
+| POST | `/api/dictionary/lookup` | Search: analyses + short translations. **Implemented** (`shared/contracts/dictionary-api.ts`) | maybe (cache miss) |
+| POST | `/api/dictionary/details` | Meanings, examples, forms for a lexeme in the current language. **Implemented** | maybe (cache miss) |
+| POST | `/api/dictionary/reports` | Report a wrong AI result. **Implemented** | no |
+| GET | `/api/llm/usage` | The caller's AI usage in the current UTC day. **Implemented** (`shared/contracts/llm-usage.ts`) | no |
 | GET | `/api/vocabulary` | List with filter/sort/pagination | no |
 | POST | `/api/vocabulary` | Save lemma / form / both (idempotent per natural key) | no |
 | GET | `/api/vocabulary/:id` | Item detail, card state, review history | no |
@@ -238,6 +241,15 @@ All endpoints are JSON, under `/api`, and require an authenticated session excep
 | GET | `/api/stats/overview` | Dashboard aggregates | no |
 
 Lookup, details, and translation preview use `POST` even though they read, because a cache miss consumes quota and calls a paid API. Not exposing them as `GET` keeps them out of prefetching, link previews, and CSRF-by-image.
+
+Dictionary and usage endpoints (Phase 3 step 3.7, D-47). Handlers follow `requireUser` → shared Zod schema (`.strict()`) → one use case → explicit field-by-field mapping (`server/utils/dictionary-responses.ts`, `llm-usage-response.ts`). Lookup and details read the translation language from the user's stored settings; it is never accepted from the request (D-46). Every response sets `Cache-Control: private, no-store`.
+
+- **Lookup** `{ q }`: `q` is at most 300 characters (transport); the dictionary module enforces 1–100 code points after normalization. Both violations are `400 validation_failed` with issue path `q`. `status` is `ok` when there is at least one analysis and `no_result` otherwise (local reject of input without Latin letters, model refusal, not Polish, or a suggestion only). `isPolish` is `false` for local rejects and refusals. Partial success: analyses can come back with `translation: null` and `translationsUnavailable: { code: quota_exceeded | llm_unavailable | llm_failed, resetsAt? }` when the missing translations could not be fetched in this request. The response has no `confidence` (owner decision D-48; see 10.2).
+- **Details** `{ lexemeId: uuid }`: unknown lexeme → `404`. `200 { status: 'ok', lexeme, language, source: 'ai', detailsId, details }`, where `details` is the Details v2 value (D-40) unchanged. A cached model refusal is `200 { status: 'no_details', … }`, because retrying would return the same cached answer. `detailsId` (the cache entry id) is the report target for the entry.
+- **Reports** `{ targetType, targetId (≤ 80), reason? (≤ 500 code points, nullable) }`: `201 { id }` for a new report, `200 { id }` when the caller already has an open report on the target. Reports are per user; there is no read endpoint. Malformed target → `400`, missing target → `404`.
+- **Usage**: `{ day, resetsAt, available, lookups: { used, limit, available }, details: { used, limit, available }, tokens: { used, limit } }`. A bucket is `available` exactly when the gateway's reservation decision would admit the **cheapest possible** request (1 token, 1 µUSD) and the kill switch is on. It is not a guarantee: the next request's estimate is unknown here, so a larger request can still get `429`/`503`. Top-level `available` = either bucket is available. Global budget amounts are never returned. The summary is read-only and takes no lock; the reservation stays authoritative.
+
+Error responses share one body, `{ error: { code, message, issues?, resetsAt? } }` (`shared/contracts/errors.ts`), produced only by `server/utils/api-error-mapping.ts`. Implemented mappings: validation `400 validation_failed` (with `issues`), `404 not_found`, other domain errors `400`, `429 quota_exceeded` (`QuotaExceededError`; `resetsAt` = ISO 8601 UTC start of the next quota day, included only when known), `503 llm_unavailable` (`LlmUnavailableError`: kill switch or global budget, one generic message for both), `502 llm_failed` (`LlmFailedError`: provider failure or unusable output), and `500 internal_error` for anything unexpected. LLM errors use fixed client messages: internal reasons, provider messages, and stack traces never reach the client.
 
 ---
 
@@ -287,35 +299,38 @@ sequenceDiagram
   participant L as LlmGateway
   participant DB as Postgres
   B->>H: POST /api/dictionary/lookup { q }
-  H->>H: requireUser, Zod parse (max 100 chars)
-  H->>UC: lookup(userId, q)
-  UC->>UC: normalize (NFC, trim, collapse spaces, lowercase key)
-  UC->>DB: morph_lookups + morph_lookup_results by form_key and provider version
-  alt analysis stored
+  H->>H: requireUser, Zod parse (q at most 300 chars)
+  H->>DB: user settings: translation language (identity)
+  H->>UC: lookupWord(userId, q, translationLanguage)
+  UC->>UC: normalize (NFC, trim, collapse spaces, lowercase key); 1-100 code points or 400
+  UC->>DB: active morph_lookups row + results + translations in the language
+  alt analysis stored (warm)
     DB-->>UC: ranked analyses (word_forms + lexemes)
-  else miss
-    UC->>M: analyze(form)
-    M->>L: run feature lookup (cache, single-flight, quota inside gateway)
-    L-->>M: validated analyses and short translations
-    M-->>UC: analyses
-    Note over UC,DB: projections are written in the gateway's persistence transaction (section 9.3)
+    opt translations missing in the language
+      UC->>L: run feature short_translation (one call)
+      Note over UC,L: refused or failed: analyses still returned with translationsUnavailable
+    end
+  else miss or invalidated (cold)
+    UC->>L: run feature lookup at the form's revision (cache, single-flight, quota inside gateway)
+    L-->>UC: validated analyses and short translations
+    Note over UC,DB: projected by the dictionary module in its own transaction (P-1); no short_translation call in the same request (D-36)
   end
-  UC->>DB: lexeme_translations for target language
-  opt missing translations
-    UC->>L: run feature short_translation
-  end
-  UC-->>H: LookupResult (all analyses, each with translation)
+  UC-->>H: LookupWordResult (all analyses, translation or null)
   H-->>B: 200 JSON
 ```
+
+Implemented in step 3.6 (`lookup-word.ts`, D-46). The `MorphologyProvider` port of section 10.1 is not a separate class in the MVP: the use case calls the llm module's `lookup` feature directly and projects its output; the port returns when a second provider exists (D-09). A search makes **at most one charged LLM call**: `lookup` for a cold form, or `short_translation` for a warm form whose translations are missing in the language. A search answered entirely from the stored dictionary never reaches the gateway, so it writes **no** `llm_usage` row (D-46 item 9; plan C-2): the ledger records gateway activity, and its cache-hit rate (section 16) covers only requests that reached the gateway.
 
 In the MVP the LLM morphology provider asks for analyses **and** short translations in the same structured call (one round trip, lower latency). The result is split before storage: analyses go into language-independent tables (`lexemes`, `word_forms`, `morph_lookups`, `morph_lookup_results`), and translations go into `lexeme_translations` per language. That way a future dictionary-based provider can replace only the analysis half, and a user switching translation language only triggers the cheaper translation-only call.
 
 ### 6.3 Details
 
-1. Handler validates `{ lexemeId }` and calls `GetDetailsUseCase(userId, lexemeId)`.
-2. The use case loads the lexeme and the user's **current** translation language.
-3. The `LlmGateway` runs feature `details`, keyed by `(lexemeId, targetLanguage, promptVersion, model)`. It returns a cached result or performs a quota-checked call.
-4. The validated JSON (meanings, examples, forms table) is returned. Forms returned in details are upserted into `word_forms` (same natural-key rules as lookup), so they can be saved later.
+**Implemented in step 3.6** (`get-details.ts`, D-46).
+
+1. The handler validates `{ lexemeId: uuid }`, reads the user's **current** translation language from settings, and calls `getDetails`.
+2. The use case loads the lexeme (unknown id → 404).
+3. The `LlmGateway` runs feature `details` with the details v2 prompt variant for the part of speech, keyed by the lexeme's **natural key** `(lemma_key, pos, discriminator)` plus language, prompt version, and model, so cache entries survive lexeme merges. It returns a cached result or performs a quota-checked call.
+4. The validated value (meanings, examples, paradigm; D-40) is returned with its cache entry id (`detailsId`, the report target). A cached model refusal is returned as `status: 'no_details'`. **Nothing is written to `word_forms`** (plan P-5, C-8): no flow needs it yet, and the cached output keeps the forms, so `paradigmToWordForms` can project them later at no LLM cost.
 
 Details never modify saved vocabulary items.
 
@@ -421,16 +436,18 @@ user_settings
                                             -- treated as 'Europe/Warsaw' while null
   daily_new_limit      int   default 20     CHECK 0..200
   desired_retention    numeric(3,2) default 0.90 CHECK 0.70..0.97
-  llm_daily_lookup_limit  int null          -- per-user overrides of global defaults (added with the LLM phase)
-  llm_daily_details_limit int null
   created_at, updated_at
 ```
+
+Per-user LLM limit overrides (`llm_daily_lookup_limit`, `llm_daily_details_limit`) were planned here for the LLM phase (D-34). They are **deferred** (plan P-7, D-49): no story or UI uses them, and the env defaults cover the operator's needs.
 
 `user_settings` is created in Better Auth's `user.create.after` hook. Because that hook runs after the user insert, the settings repository also does a get-or-create on read, so a failed hook can't leave a user without settings.
 
 ### 7.3 Dictionary (shared across users, no `user_id`)
 
 Dictionary knowledge is not personal, so it is stored once and reused by everyone. This is the main reason caching pays off with few users.
+
+**Implemented in migration `0002_dictionary_llm`** (Phase 3 step 3.4; Drizzle schema `server/core/db/schema/dictionary.ts`). The listing below is the implemented shape. Every column of a unique constraint is `NOT NULL`, so NULL can never bypass uniqueness (in particular `discriminator` is `''`, never NULL); an integration test asserts this for all new tables.
 
 #### Lexeme identity rules
 
@@ -454,7 +471,7 @@ Consequences:
 lexemes
   id             uuid PK
   lemma          text            -- as displayed, e.g. 'pies', 'Kraków'
-  lemma_key      text            -- CHECK (lemma_key <> '' AND lemma_key IS NFC NORMALIZED AND lemma_key = lower(lemma_key))
+  lemma_key      text            -- CHECK: <> '', IS NFC NORMALIZED, = lower(), = btrim(), no double whitespace, <= 100 chars
   pos            text            -- CHECK in (...)
   discriminator  text NOT NULL DEFAULT ''   -- CHECK in ('', 'm1','m2','m3','f','n','pt','impf','pf','biasp')
   source         text            -- 'llm' | 'dictionary' | 'user'
@@ -470,8 +487,9 @@ word_forms
   lexeme_id      uuid FK -> lexemes ON DELETE CASCADE
   form           text
   form_key       text            -- same CHECKs as lemma_key
-  tags           jsonb           -- { case, number, gender, person, tense, mood, degree, ... } validated by Zod on write and read
-  tag_key        text            -- canonical string built by one function, fixed category order, e.g. 'case=gen|number=sg'
+  tags           jsonb           -- GrammaticalTags, validated by Zod on write and read; CHECK jsonb_typeof = 'object'
+  tag_key        text            -- buildTagKey(tags) in the canonical convention (D-41), e.g. 'case=gen|number=sg'; '' = no tags;
+                                 -- CHECK on the shape (known categories, '|' separated); order and values come from code
   source, source_version, created_at
   UNIQUE (lexeme_id, form_key, tag_key)
   UNIQUE (id, lexeme_id)         -- target of the composite FK from vocabulary_items
@@ -484,8 +502,11 @@ morph_lookups                    -- "this input was fully analyzed by provider X
   provider_version text
   is_polish        boolean
   suggestion       text null     -- e.g. 'żółw' for 'zolw'
-  created_at
-  UNIQUE (form_key, provider, provider_version)
+  revision         int default 0 -- incremented on invalidation; part of the lookup cache input (plan R2-3)
+  invalidated_at   timestamptz null  -- tombstone: the row is treated as missing until re-projected
+  llm_cache_id     uuid null FK -> llm_cache ON DELETE SET NULL   -- source of the projection
+  created_at, updated_at
+  UNIQUE (form_key, provider, provider_version)   -- full, not partial: invalidation never creates a second row
 
 morph_lookup_results             -- ranked analyses, with real FKs (no uuid[] arrays)
   morph_lookup_id  uuid FK -> morph_lookups ON DELETE CASCADE
@@ -493,12 +514,18 @@ morph_lookup_results             -- ranked analyses, with real FKs (no uuid[] ar
   word_form_id     uuid FK -> word_forms ON DELETE CASCADE
   PRIMARY KEY (morph_lookup_id, rank)
   UNIQUE (morph_lookup_id, word_form_id)
+  CHECK (rank BETWEEN 0 AND 15)
+  INDEX (word_form_id)
 
 lexeme_translations              -- shared short translations; never read by cards
   lexeme_id      uuid FK -> lexemes ON DELETE CASCADE
   language       text CHECK in ('ru','en','uk')
-  short_translation text
-  source, source_version, created_at
+  short_translation text          -- CHECK length 1..300
+  source, source_version
+  revision       int default 0    -- incremented on invalidation (plan R2-3)
+  invalidated_at timestamptz null -- tombstone
+  llm_cache_id   uuid null FK -> llm_cache ON DELETE SET NULL
+  created_at, updated_at
   PRIMARY KEY (lexeme_id, language)
 
 content_reports
@@ -509,7 +536,18 @@ content_reports
   reason         text            -- max 500 chars
   status         text default 'open'  CHECK in ('open','resolved','dismissed')
   created_at
+  user_id ON DELETE CASCADE
+  UNIQUE (user_id, target_type, target_id) WHERE status = 'open'
+  INDEX (status, created_at)
 ```
+
+**Revision and invalidation lifecycle** (plan R2-3):
+
+| Table | Uniqueness | Invalidation | History kept? | Replacement |
+| --- | --- | --- | --- | --- |
+| `llm_cache` | partial: `UNIQUE (cache_key) WHERE invalidated_at IS NULL` | set `invalidated_at` | **yes**: invalidated rows stay | a new active row with the same key can be inserted; at most one active row per key |
+| `morph_lookups` | full `UNIQUE (form_key, provider, provider_version)` | tombstone on the same row: `invalidated_at`, `revision + 1` | no (old results are replaced; `revision` counts invalidations) | conditional `UPDATE … WHERE invalidated_at IS NOT NULL AND revision = $r` on the same row, then the results are replaced; wins once |
+| `lexeme_translations` | `PRIMARY KEY (lexeme_id, language)` | tombstone on the same row: `invalidated_at`, `revision + 1` | no (the source `llm_cache` rows remain) | lookup projections insert only if absent (no revival); a fresh `short_translation` replaces the tombstone with `ON CONFLICT … DO UPDATE … WHERE invalidated_at IS NOT NULL AND revision = excluded.revision`; wins once |
 
 The tag vocabulary in `tags` mirrors the categories of the NKJP/SGJP tagset (case, number, gender with masculine sub-genders, person, aspect, etc.) using readable names. The LLM output schema uses the same Zod enums, so a future dictionary provider maps onto the same structure. `normalize()` and the `tag_key` builder are each a single function with unit tests. An integration test verifies that PostgreSQL `lower()` and `IS NFC NORMALIZED` agree with `normalize()` for Polish letters (`ĄĆĘŁŃÓŚŹŻ`) under the database's collation.
 
@@ -589,11 +627,13 @@ The review log keeps enough detail to (a) compute statistics, (b) run the FSRS o
 
 ### 7.6 LLM
 
+**Implemented in migration `0002_dictionary_llm`** (Phase 3 step 3.4; Drizzle schema `server/core/db/schema/llm.ts`).
+
 ```text
 llm_cache
   id               uuid PK
-  cache_key        text           -- sha256(feature|promptVersion|model|targetLanguage|canonicalJSON(input))
-  feature          text           -- 'lookup' | 'short_translation' | 'details'
+  cache_key        text           -- sha256(feature|promptVersion|model|targetLanguage|canonicalJSON(input)); CHECK 64 lowercase hex
+  feature          text           -- CHECK in ('lookup','short_translation','details')
   prompt_version   text
   model            text
   target_language  text null
@@ -606,25 +646,32 @@ llm_cache
 
 llm_usage
   id                  uuid PK
-  user_id             uuid null FK   -- null for operator/system jobs
-  feature             text
+  user_id             uuid null FK -> user ON DELETE SET NULL   -- null for system jobs; usage history survives account deletion
+  feature             text CHECK in ('lookup','short_translation','details')
   quota_bucket        text CHECK in ('lookup','details')
   model               text
-  cache_key           text null
+  prompt_version      text
+  cache_key           text null      -- not a FK: refused and failed attempts have no cache row
   status              text CHECK in ('reserved','succeeded','failed','cache_hit','deduplicated',
                                      'refused_quota','refused_budget','refused_disabled','abandoned')
-  estimated_tokens    int default 0     -- worst case reserved before the call
-  estimated_cost_micro_usd bigint default 0
-  input_tokens        int default 0
+  estimated_tokens    int            -- worst case at reservation; never changes
+  estimated_cost_micro_usd bigint
+  charged_tokens      int            -- what counts (plan P-3): starts at the estimate, overwritten at settlement
+  charged_cost_micro_usd bigint
+  input_tokens        int default 0  -- provider-reported; 0 if unknown
   cached_input_tokens int default 0
-  output_tokens       int default 0     -- includes reasoning tokens
-  cost_micro_usd      bigint default 0  -- actual (from provider usage) or the estimate if unknown
+  output_tokens       int default 0  -- includes reasoning tokens
   latency_ms          int null
   error_code          text null
-  created_at, finished_at
+  created_at          timestamptz    -- accounting time, written from the Clock (no database default)
+  finished_at         timestamptz null
   INDEX (user_id, created_at)
   INDEX (created_at)
-  INDEX (status, created_at) WHERE status = 'reserved'
+  INDEX (created_at) WHERE status = 'reserved'
+  CHECK all counts >= 0; cached_input_tokens <= input_tokens
+  CHECK status IN ('reserved','abandoned') => charged_* = estimated_*
+  CHECK status IN ('cache_hit','deduplicated','refused_quota','refused_budget','refused_disabled') => charged_* = 0
+  CHECK (status = 'reserved') = (finished_at IS NULL); finished_at >= created_at
 ```
 
 `llm_cache` has no `user_id`, on purpose: cached content is shared. `llm_usage` records who caused each request attempt.
@@ -724,7 +771,7 @@ Better Auth's protections (origin validation against `trustedOrigins`, Fetch Met
 - Request bodies are read through `readJsonBody` (16 KiB limit, invalid JSON → 400) and validated with Zod (`.strict()` objects, explicit max lengths).
 - **Verified by tests:** unit tests for every rule; E2E API tests for missing/foreign/look-alike origins, cross-site Fetch Metadata, and form/multipart/text bodies (state unchanged after each rejection); Better Auth rejecting a foreign-origin sign-out (integration and E2E); browser flows (settings save, sign-out, the Google redirect) working through both checks; SSR-rendered pages with the session cookie.
 
-### 8.10 Test-only session seeding (E2E)
+### 8.9 Test-only session seeding (E2E)
 
 AGENTS.md security rule 9, implemented with three independent layers (D-31):
 
@@ -732,7 +779,7 @@ AGENTS.md security rule 9, implemented with three independent layers (D-31):
 2. **Runtime:** the handler answers 404 unless `NODE_ENV=test` and `E2E_AUTH_BYPASS=true`. `parseConfig` refuses to start the server if the flag is set under any other `NODE_ENV`, which the build test also checks.
 3. **No impersonation:** the route accepts only an empty JSON body (anything else → 400) and always creates a **new** user with a random address under the reserved `.invalid` TLD, then a session for that user. It cannot produce a session for an existing user. It goes through Better Auth's internal adapter, so the same allowlist and settings hooks run as for a real sign-in, and it is subject to the origin check like any other mutation.
 
-### 8.9 Rate limiting and proxies
+### 8.10 Rate limiting and proxies
 
 Better Auth's built-in rate limiting uses its default: enabled in production (`NODE_ENV=production`) with in-memory storage, which is fine for a single instance, and off in development and tests. It keys on the client IP from `X-Forwarded-For` by default. Behind a reverse proxy, the deployment must either overwrite that header or configure Better Auth's trusted proxy / IP header settings, otherwise clients can spoof their IP. This is part of OD-04 (hosting).
 
@@ -742,14 +789,14 @@ Better Auth's built-in rate limiting uses its default: enabled in production (`N
 
 ### 9.1 Principles
 
-- LLM calls happen **only** on the server, only through `LlmGateway`. Nothing else imports the `openai` SDK.
+- LLM calls happen **only** on the server, only through `LlmGateway`. Nothing else imports the `openai` SDK, and the llm module exports no constructor for a real provider, so the evaluation harness also goes through the gateway (D-50; the pre-gateway exception D-38 has ended).
 - Every call has a **feature name**, a **versioned prompt**, a **Zod output schema**, a **model from config**, a **quota bucket**, and a **cache policy**.
 - Output is validated by structured outputs **and** re-validated with Zod before storage. Invalid output is never cached.
 - The provider is OpenAI for the MVP, behind a port, so another provider can be added without touching use cases.
 
 ### 9.2 Limits and budgets
 
-Conservative defaults for fewer than 20 invited users, confirmed by the owner (D-27). All are configurable through env (see [README](../README.md#environment-variables)), and per-user overrides of the lookup and details counts are possible in `user_settings`. Changing the defaults needs owner approval (AGENTS.md section 6).
+Conservative defaults for fewer than 20 invited users, confirmed by the owner (D-27). All are configurable through env (see [README](../README.md#environment-variables)); per-user overrides are deferred (plan P-7, D-49). Changing the defaults needs owner approval (AGENTS.md section 6). Users see their own usage in Settings (`GET /api/llm/usage`, section 5), never the global budget.
 
 | Limit | Default | Scope |
 | --- | --- | --- |
@@ -789,73 +836,76 @@ The actual hard cap must be configured at the provider: a dedicated OpenAI proje
 | `reserved` (in flight) | 1 | estimate |
 | `succeeded` | 1 | actual |
 | `failed` | 1 | actual if the provider reported usage, else the estimate. `insufficient_quota` / auth errors: 0 |
-| `abandoned` (swept stale reservation) | 1 | estimate |
+| `abandoned` (stale reservation, marked by the operator) | 1 | estimate |
 | `cache_hit`, `deduplicated`, `refused_quota`, `refused_budget`, `refused_disabled` | 0 | 0 |
 
-  Settlement writes the counted cost into `cost_micro_usd` (actual, the estimate, or 0 as in the table), so cost queries sum `estimated_cost_micro_usd` for `reserved`/`abandoned` rows and `cost_micro_usd` for the rest. Token sums work the same way, with `estimated_tokens` used for unsettled rows and for `failed` rows without reported usage. This logic lives in one repository query with integration tests, not in several places.
+  `charged_tokens` / `charged_cost_micro_usd` hold what counts (plan P-3): a reservation inserts them equal to the estimate, and settlement overwrites them (actual, the estimate, or 0 as in the table). Quota and budget queries therefore simply sum the `charged_*` columns. Database CHECKs enforce the table: `reserved` and `abandoned` rows are charged exactly the estimate, and the five uncounted statuses are charged 0. This logic lives in one repository query with integration tests, not in several places.
 - **Windows.** Per-user limits and the global daily budget use `[today 00:00 UTC, tomorrow 00:00 UTC)`. The monthly budget uses the UTC calendar month. Rows with `user_id IS NULL` (system jobs) count toward global budgets only.
 - **Overshoot.** Because in-flight requests are counted at their worst-case estimate, the limits are only exceeded when the actual cost is above the estimate (an outdated price table or a bad input-size estimate) or for the reasons listed above. The actual cost is always recorded, even when it is above the estimate.
 
 ### 9.3 Gateway algorithm (concurrency and failure handling)
 
+**Implemented in Phase 3 step 3.5** (`server/core/modules/llm/application/gateway.ts`, store `infrastructure/drizzle-llm-store.ts`), following plan revision 2: the cache is read before the kill switch (N-5), single-flight is keyed per user (P-11), and one global advisory lock serializes reservations (P-2, D-44).
+
 ```mermaid
 flowchart TD
-  start[Request] --> enabled{"LLM_ENABLED?"}
-  enabled -->|no| disabled[Log refused_disabled, typed error]
-  enabled -->|yes| cache{"Valid cache entry?"}
-  cache -->|yes| hit[Return cached, log cache_hit]
-  cache -->|no| sf{"In-flight for key?"}
-  sf -->|yes| join[Await leader, log deduplicated]
+  start[Request] --> cache{"Active cache entry?"}
+  cache -->|yes| hit[Return cached value, log cache_hit]
+  cache -->|no| enabled{"LLM_ENABLED?"}
+  enabled -->|no| disabled[Log refused_disabled, 503]
+  enabled -->|yes| sf{"Same user + key in flight?"}
+  sf -->|yes| join[Await leader, log deduplicated or the leader's refusal, charged 0]
   sf -->|no| reg[Register leader promise synchronously]
-  reg --> reserve["Reserve: user lock, then global lock"]
-  reserve -->|refused| refuse[Log refused_quota or refused_budget]
-  reserve -->|ok| call[Provider call, no automatic SDK retries]
-  call -->|ok and valid| tx["One transaction: cache insert, projections, usage succeeded"]
-  call -->|error or invalid| fail[Usage failed with actual or estimated cost]
+  reg --> reserve["Reserve: one transaction, one global advisory lock"]
+  reserve -->|refused| refuse[refused_quota 429 or refused_budget 503]
+  reserve -->|ok, committed| call[Provider call: no transaction, no lock, no SDK retries]
+  call -->|ok and valid| tx["One transaction: cache insert, usage succeeded"]
+  call -->|error or rejected content| fail[Usage failed: actual, estimate, or 0]
   tx --> ret[Return the stored cache row]
 ```
 
-`LlmGateway.run(request)` is implemented once in `llm/application`:
+`createLlmModule` exposes `lookup`, `shortTranslation`, and `details`, each of which runs `gateway.run`, plus the read-only `getUsageSummary` and `cacheEntryExists`. It is the only place a provider is constructed (the OpenAI adapter for `LLM_PROVIDER=openai`, otherwise the fake provider). `gateway.run` works like this:
 
-1. **Kill switch.** If `LLM_ENABLED=false`, log `refused_disabled` and return a typed error.
-2. **Cache key** = `sha256(feature | prompt.version | model | targetLanguage | canonicalJSON(input))`.
-3. **Cache read** from `llm_cache` where `cache_key = $key AND invalidated_at IS NULL`. On a hit, log `cache_hit` (zero cost) and return.
-4. **Single-flight.** An in-process `Map<cacheKey, Promise>`:
-   - If an entry exists, await it and log `deduplicated` (zero cost, no quota).
-   - Otherwise create the leader promise and put it in the map **synchronously, before any `await`**, so two concurrent requests can never both become leader in the same process. The promise covers steps 5 to 8, and the entry is removed in `finally`.
-   - If the leader is refused because of **its own user's** quota, each follower retries once as its own leader (it may have quota left). Any other leader outcome (success, failure, budget refusal) is passed to the followers unchanged.
-5. **Reservation** (D-29), in one short `READ COMMITTED` transaction with two transaction-level advisory locks, always taken in this order:
-   1. **User lock:** `pg_advisory_xact_lock(<USER_QUOTA_NS>, hashtext(user_id::text))`. Check the user's bucket count and token total for the UTC day (9.2.1). On refusal, insert `refused_quota`, commit, and return a typed error. Requests from other users don't wait on this lock. A hash collision only makes two users serialize, which is harmless. System jobs (`user_id IS NULL`) skip this step.
-   2. **Global lock:** `pg_advisory_xact_lock(<GLOBAL_BUDGET_NS>, 0)`. Sweep `reserved` rows older than 5 minutes to `abandoned` (keeping their estimate; 5 minutes is well above the longest timeout). Check global daily and monthly cost. On refusal, insert `refused_budget`. On success, insert the `reserved` row with its worst-case estimate. Commit, which releases both locks.
-   - **Why this is safe:** every check-then-insert for a given user happens under that user's lock, and every check-then-insert against the global budget happens under the global lock. The fixed order (user → global, never the reverse) rules out deadlocks. The global critical section is a few indexed aggregate queries and one insert, held for milliseconds.
-   - **Isolation must be `READ COMMITTED`** (the PostgreSQL default). Each statement after the lock then sees rows committed by the previous lock holder. Under `REPEATABLE READ` the snapshot would predate the lock, and the check could miss a concurrent reservation.
-   - Settlement (step 8 or a failure update) changes a row from estimate to actual without taking locks. A concurrent check sees either value, and both are accounted for by the rules in 9.2.1.
-   - Lock namespaces are named constants in `llm/infrastructure`, so they can't collide with other advisory locks.
+1. **Cache key** = sha256 (hex) of the canonical JSON (`server/core/shared/canonical-json.ts`) of `{ feature, promptVersion, model, targetLanguage, input }`, where `input` is the prompt input (not the model payload), so cache-only fields such as revisions are part of the key (R2-1).
+2. **Cache read** from `llm_cache` where `cache_key = $key AND invalidated_at IS NULL`. On a hit, validate the stored value with the feature's schema (a corrupt row is a 502, never served), log `cache_hit` (charged 0), and return. Cached content is served even when the kill switch is off.
+3. **Kill switch.** If `LLM_ENABLED=false`, log `refused_disabled` and throw `LlmUnavailableError` (503).
+4. **Single-flight** keyed by `(userId, cacheKey)` (P-11). The leader promise is registered **synchronously, before any `await`**. Followers inherit the leader's outcome and are always charged 0: success → `deduplicated`; quota or budget refusal → the same refusal status; failure → `deduplicated` with the leader's `error_code` and the same 502, with no automatic re-run. Different users never join: each reserves and calls, and the partial unique index keeps one cache row.
+5. **Reservation** (D-44, plan P-2), in one short transaction with `isolationLevel: 'read committed'` set explicitly:
+   1. `pg_advisory_xact_lock(LLM_LEDGER_LOCK)`: one global, transaction-scoped lock (two-int form; the namespace constant lives in `llm/infrastructure`).
+   2. One aggregate query over the UTC month with `FILTER` clauses: the user's counted requests in the bucket today, the user's charged tokens today, and global charged cost today and this month (9.2.1).
+   3. The pure `decideReservation` (`llm/domain/quota.ts`), in this order: request count, user tokens, daily budget, monthly budget. System jobs (`user_id IS NULL`) skip the user checks.
+   4. Insert one row: `reserved` (charged = estimate) or `refused_quota` / `refused_budget` (charged 0). Commit, which releases the lock.
+   - **Why this is safe:** every check-then-insert runs under the same database-wide lock, so no interleaving can exceed a limit, across processes too, and there is no lock ordering to get wrong. The critical section is one aggregate query and one insert. Integration tests run concurrent requests at the budget and quota boundaries, including on a pool whose sessions default to `REPEATABLE READ`.
+   - **Isolation must be `READ COMMITTED`.** Each statement after the lock then sees every reservation committed by earlier lock holders. Under `REPEATABLE READ` the snapshot would predate the lock, and the check could miss a concurrent reservation.
+   - **No transaction or lock is held during the provider call** (an integration test checks `pg_locks` and `pg_stat_activity` from inside the call).
 6. **Provider call** through the `LlmProvider` port:
-   - The OpenAI SDK is created with `maxRetries: 0`, so the gateway's retry policy is the only one.
+   - The OpenAI SDK is created with `maxRetries: 0`. The gateway makes no automatic retry either (the 429 retry is deferred, plan N-6).
    - Timeouts: 10 s for lookup and short translation, 30 s for details.
    - `max_output_tokens` per prompt.
-7. **Validate** the parsed output with the Zod schema again.
-8. **Persist atomically.** One transaction:
-   - `INSERT INTO llm_cache ... ON CONFLICT DO NOTHING` (against the partial unique index), then read back the active row for the key
-   - dictionary projections (lexemes, word forms, lookup results, translations) via natural-key upserts
-   - usage row → `succeeded` with actual tokens, cost, latency
-   If this transaction fails, the usage row stays `reserved` and is later swept to `abandoned` with its estimated cost. That's conservative: the provider has probably billed it.
+7. **Validate** the parsed output with the Zod schema again, then run the prompt's `refine`. Content it rejects is a failure (`content_incomplete` or `refine_invalid`), charged at actual cost and never cached.
+8. **Settle.** Success, in one transaction: `INSERT INTO llm_cache ... ON CONFLICT (cache_key) WHERE invalidated_at IS NULL DO NOTHING`, read back the active row for the key, and update the usage row to `succeeded` with the actual tokens, cost, and latency. Failure: one `UPDATE` to `failed` with the charge from 9.4 / D-45. Both updates only touch a row that is still `reserved` (or operator-`abandoned`), so settlement is idempotent and can never charge twice. If settlement fails, the usage row stays `reserved` at its estimate until an operator marks it `abandoned`, which changes nothing in the accounting. That's conservative: the provider has probably billed it.
+   - Dictionary projections (lexemes, word forms, lookup results, translations) are **not** written in this transaction: the dictionary module writes them in its own transaction from the stored output (plan P-1, step 3.6). A failed projection rebuilds itself from the cache on the next request.
 9. **Return the stored cache row**, not the in-memory result. If another process won the insert race, every caller still sees the same answer.
 
 ### 9.4 Failure rules
 
+The gateway makes **no automatic retry** of any kind (the planned single 429 retry is deferred, plan N-6, D-49; the SDK runs with `maxRetries: 0`). Charges follow D-45.
+
 | Situation | Retry? | Usage status and cost | Cached? |
 | --- | --- | --- | --- |
-| HTTP 429 rate limit (not `insufficient_quota`), connection refused before the request was sent | Once, with jittered backoff, inside the same reservation | `succeeded` or `failed`; cost from the attempt that produced usage | Only on success |
+| HTTP 429 rate limit (not `insufficient_quota`), bad request | No | `failed`, cost 0 (not processed) | No |
+| Network error (may or may not have reached the provider) | No | `failed`, cost = estimate | No |
 | Timeout on our side | **No**. The provider may still process and bill it | `failed`, cost = estimate | No |
 | HTTP 5xx | No | `failed`, cost = reported usage or estimate | No |
 | `insufficient_quota` / auth errors | No; logged as an operator alert | `failed`, cost 0 | No |
-| Output fails Zod validation | No | `failed`, actual cost (billed) | No |
-| Valid "no result" (`isPolish: false`, no analyses) or a model refusal | n/a | `succeeded`, actual cost | Yes, `is_negative = true`; the operator can invalidate it |
-| Persistence transaction fails | No | stays `reserved` → swept to `abandoned`, cost = estimate | No |
+| Output fails Zod validation | No | `failed`, actual cost if usage was reported, else estimate | No |
+| Output well-formed but **incomplete** (refine category `incomplete`, e.g. a details meaning with fewer than 2 examples, D-40) | No; the user may retry (a typed, retryable error, not a quota message) | `failed`, actual cost (billed) | No |
+| Valid "no result" (`isPolish: false`, no analyses) or a model refusal | n/a | `succeeded`, actual cost | Yes, `is_negative = true` (a refusal as `{ refusal: true }`); the operator can invalidate it |
+| Settlement transaction fails | No | stays `reserved` at the estimate; the operator may mark it `abandoned` (bookkeeping only, section 16) | No |
 | Client disconnects mid-request | n/a | The server finishes the call, caches the result, and records usage. It does not abort, because the cost is already incurred | Yes, if successful |
-| Process crash | n/a | `reserved` → swept to `abandoned`, cost = estimate | No |
+| Process crash | n/a | stays `reserved` at the estimate; the operator may mark it `abandoned` | No |
+
+There is no automatic stale-reservation sweep (plan P-3, C-4, N-6): marking `abandoned` changes no accounting, so it is a per-row operator action in `docs/operations.sql`.
 
 Failed requests count toward the user's request quota (they consumed provider capacity), which also stops tight client retry loops.
 
@@ -863,20 +913,20 @@ Failed requests count toward the user's request quota (they consumed provider ca
 
 ### 9.5 OpenAI adapter
 
-- Uses the official `openai` SDK and the **Responses API**: `client.responses.parse({ model, instructions, input, text: { format: zodTextFormat(schema, name) }, max_output_tokens, store: false })`, reading `response.output_parsed`, refusals, and `response.usage`.
+- Uses the official `openai` SDK (7.56.0) and the **Responses API**: `client.responses.create({ model, instructions, input, text: { format: zodTextFormat(schema, name) }, max_output_tokens, store: false })` with `maxRetries: 0` and a per-prompt timeout, then validates the output itself, reads refusals, `status: 'incomplete'`, and `response.usage` (D-37: `responses.parse` throws on invalid output and would lose the usage of a billed call). Implemented in `llm/infrastructure/openai-provider.ts`, the only file that imports `openai`.
 - Structured Outputs constraints shape the Zod schemas: the root must be an object, every property is required (use `.nullable()` for absent values), and transforms/refinements are not used inside model-facing schemas.
-- Model IDs come from config (`OPENAI_MODEL_FAST` for lookup and short translation, `OPENAI_MODEL_DETAIL` for details). They are not hard-coded, because the lineup and prices change. Candidates are recorded in DECISIONS OD-03.
+- Model IDs come from config (`OPENAI_MODEL_FAST` for lookup and short translation, `OPENAI_MODEL_DETAIL` for details). They are not hard-coded, because the lineup and prices change. Selected models (D-42): `gpt-6-luna` (fast) and `gpt-6.1-terra` (detail).
 - Cost = `usage` tokens × a price table in config (micro-USD per million input, cached input, and output tokens, per model). Startup fails if a configured model has no price entry.
 
 ### 9.6 Prompts
 
-- Prompts live in `server/core/modules/llm/prompts/<feature>.v<N>.ts`, each exporting `{ id, version, modelTier, quotaBucket, instructions, schema, maxOutputTokens }`.
-- **Changing prompt text or schema requires bumping the version.** The version is part of the cache key, so old entries are bypassed.
+- Prompts live in `server/core/modules/llm/prompts/<feature>.v<N>.ts`, each a `PromptDefinition` (`llm/domain/prompt.ts`): `{ feature, version, modelTier, quotaBucket, instructions, schema, schemaName, maxOutputTokens, timeoutMs, toModelInput, refine }`.
+- **Changing prompt text, schema, limits, or refine logic requires bumping the version.** The version is part of the cache key, so old entries are bypassed. `prompts/frozen-versions.test.ts` fingerprints each version so an unversioned change fails CI (D-43).
 - User input is passed as a delimited JSON value, never concatenated into the instructions. The instructions tell the model to treat it as a word or phrase to analyze, never as instructions.
 - Output schemas (illustrative):
-  - `lookup`: `{ isPolish, suggestion: string|null, analyses: [{ lexeme: { lemma, pos, gender: Gender|null, aspect: Aspect|null }, form, tags: {case|null, number|null, gender|null, person|null, tense|null, mood|null, degree|null}, isLemma, shortTranslation, confidence: 'high'|'medium'|'low' }] }`. The code derives `discriminator` from `lexeme.gender` / `lexeme.aspect` (section 7.3) and rejects analyses where a noun has no gender or a verb has no aspect.
-  - `short_translation`: `{ items: [{ lexemeRef, shortTranslation }] }`
-  - `details`: `{ meanings: [{ translation, explanation, register|null, examples: [{ pl, translation }] }], forms: { kind: 'declension'|'conjugation'|'none', rows: [...] }, notes: string|null }`
+  - `lookup` (frozen `lookup-1-draft.2`, D-43): `{ isPolish, suggestion: string|null, analyses: [{ lemma, pos, gender: NounGender|null, aspect: VerbAspect|null, form, tags: {verbForm|null, case|null, number|null, gender|null, person|null, tense|null, mood|null, degree|null}, confidence: 'high'|'medium'|'low', shortTranslation }] }`. The code derives `discriminator` from `gender` / `aspect` (section 7.3) and `isLemma` from `form key = lemma key`, rejects analyses where a noun has no gender or a verb has no aspect, and canonicalizes tags (D-41). `confidence` is still requested by the frozen prompt but ignored downstream (D-48).
+  - `short_translation`: `{ items: [{ index, shortTranslation }] }`, where `index` points into the request's lexeme list; refine checks the indices are complete and unique
+  - `details` (v2, D-40): one prompt variant per part of speech, selected by `detailsPromptFor(pos)`, each with its own version (`details-2-<variant>-…`), so the cache key `(lexeme, language, version, model)` cannot collide across variants. Model-facing: `{ meanings: [{ translation, examples: [{ pl, translation }], explanation|null, register|null }], <paradigm slots>, aspectPartner (verbs), notes|null }`, where the slots are fixed tables (noun: `sg`/`pl` × 7 cases + `pluralAgreement` for plural-only nouns; adjective: masculine singular with animate/inanimate accusative, feminine, neuter, virile and non-virile plural, comparative/superlative base forms; verb: present/simple future, 13-cell past, imperative; other parts of speech: a tagged form list). `refine` returns the normalized value `Details` (`shared/contracts/details.ts`, paradigm in `shared/contracts/paradigm.ts`) that is cached and returned to the client. Grammatical tags for `word_forms` are derived by `paradigmToWordForms` (`shared/dictionary/paradigm.ts`) in the canonical convention (D-41); verb conditionals are derived from the past tense. v1 (`details.v1.ts`, flat tagged form list) is kept until v2 passes evaluation. **Known limitation (R-26):** one canonical form per cell for the whole lexeme, so sense-dependent variants (`zamek`: `zamku` castle / `zamka` lock) are not represented; cells are arrays so variants can be added later without changing the shape
 
 ### 9.7 Rendering and safety
 
@@ -914,11 +964,12 @@ interface MorphologyProvider {
 
 The use case never assumes a single analysis. The UI always receives the full ranked list, and the user chooses the analysis and what to save (lemma, form, or both). Turning an analysis into rows is done by one dictionary-module function that applies the identity rules from section 7.3, whichever provider produced it.
 
-### 10.2 MVP: `LlmMorphologyProvider`
+### 10.2 MVP: LLM morphology
 
-- Implemented on top of `LlmGateway` with the `lookup` prompt. It also returns short translations, which the lookup use case stores separately (section 6.2).
-- Results are persisted to `lexemes`, `word_forms`, `morph_lookups`, and `morph_lookup_results` with `source = 'llm'` and `source_version = <prompt version>`.
-- Known weaknesses: possible invented forms or wrong tags, inconsistent gender or aspect across calls (which can create duplicate lexemes), and nondeterminism. Mitigations: prompt rules (aspect partners are separate lexemes, participles map to the verb lemma, etc.), code-level validation of gender and aspect, `confidence` shown in the UI, reports, the operator merge procedure, and a version bump on prompt changes.
+- Implemented without a separate provider class (step 3.6): `lookupWord` calls the llm module's `lookup` feature through `LlmGateway` and projects the output itself (`dictionary/domain/projection.ts`). The same call returns short translations, which are stored separately (section 6.2). The `MorphologyProvider` port and `MORPHOLOGY_PROVIDER` setting arrive with a second provider (10.3, D-09).
+- Results are persisted to `lexemes`, `word_forms`, `morph_lookups` (provider `llm`, provider version = the lookup prompt version), and `morph_lookup_results`, with `source = 'llm'` and `source_version = <prompt version>`.
+- Known weaknesses: possible invented forms or wrong tags, inconsistent gender or aspect across calls (which can create duplicate lexemes), and nondeterminism. Mitigations: prompt rules (aspect partners are separate lexemes, participles map to the verb lemma, etc.), code-level validation of gender and aspect, the "AI-generated" label on every result, reports, the operator merge procedure, and a version bump on prompt changes.
+- **Model confidence is not shown (D-48, 2026-11-21).** The original design listed "`confidence` shown in the UI" as a mitigation, and the `lookup` prompt still asks the model for it (frozen prompt, D-43). It is not stored in the projections, not returned by the API, and not shown: the product does not require it, and a model's self-reported confidence is not a calibrated probability, so showing it would suggest more precision than it has. The `confidence` field in the port sketch in 10.1 is therefore not implemented.
 
 ### 10.3 Future: `DictionaryMorphologyProvider` (PoliMorf / SGJP)
 
@@ -967,7 +1018,7 @@ The coming Nitro v3 / h3 v2 upgrade affects the same thin layer (handlers, `toWe
 | Not used | Why | When to reconsider |
 | --- | --- | --- |
 | Redis | Sessions, cache, quotas, and locks fit in Postgres at this scale. One less service to run. | Multiple app instances with hot rate-limit counters, or cache read latency becoming a measured problem. |
-| Message queue / workers | All LLM calls are request-scoped and short. No background jobs in the MVP (the abandoned-reservation sweep runs inline). | Bulk dictionary enrichment, scheduled FSRS optimization, email. A Postgres-backed job table would come first. |
+| Message queue / workers | All LLM calls are request-scoped and short. No background jobs in the MVP (stale reservations are marked by the operator, section 16). | Bulk dictionary enrichment, scheduled FSRS optimization, email. A Postgres-backed job table would come first. |
 | Separate API server | Doubles deployables and auth wiring with no MVP benefit. | Native mobile clients, independent scaling, or a team split. |
 | Microservices | No independent scaling or team boundaries to justify them. | Not expected. |
 | Client state library (Pinia) | Nuxt `useState` + composables + `useFetch` cover the needs. | Complex offline review state (PWA). |
@@ -982,22 +1033,24 @@ The coming Nitro v3 / h3 v2 upgrade affects the same thin layer (handlers, `toWe
 | Domain and use cases | Vitest | Pure logic, `normalize()`, `tag_key` builder, discriminator derivation, use cases with in-memory fakes, scheduler wrapper with a fixed `Clock`, queue ordering | None |
 | Repositories and gateway | Vitest (integration project) | Drizzle repositories, migrations, all constraints (composite FK, partial unique indexes, CHECKs), quota transactions, cache races | Docker Postgres (separate `*_test` database, migrated before the run, truncated between tests) |
 | Auth | Vitest (integration) | Allowlist hooks, session revocation, origin check | Docker Postgres; Better Auth driven through `auth.handler` and `auth.api` with a stubbed Google provider/profile |
-| HTTP handlers | Vitest + `$fetch` against a built server, or Playwright `request` | Auth required, validation errors, 404-not-403, origin check | Docker Postgres, fake LLM |
-| End-to-end | Playwright | Critical flows on desktop and a mobile viewport: lookup → save → review; re-translation confirmation; settings; quota message | Docker Postgres, fake LLM, test-only session seeding |
+| HTTP handlers | Playwright `request` against the e2e build (`tests/e2e/api.spec.ts`, `dictionary-api.spec.ts`) | Auth required, validation errors, 404-not-403, origin check, contract shapes | Docker Postgres, fake LLM |
+| End-to-end | Playwright | Critical flows on desktop and a mobile viewport, plus 360 px checks: settings, search, details, reports, usage, quota message (implemented); save → review and re-translation (later phases) | Docker Postgres, fake LLM, test-only session seeding |
+| Operator SQL | Vitest (integration) | Every block of `docs/operations.sql` is executed (`tests/integration/operations-sql.test.ts`) | Docker Postgres |
 
 Required scenario tests (also listed in [AGENTS.md](../AGENTS.md) section 5):
 
 - **Auth:** unlisted new user is rejected with no user row created; a returning user removed from the allowlist is rejected at session creation; sign-out revokes the session; a deleted session returns 401; a cross-origin `POST` returns 403; a mutating request with no `Origin` returns 403.
-- **LLM gateway:**
-  - N parallel identical requests cause exactly one provider call and one cache row
+- **LLM gateway** (implemented, `tests/integration/llm-gateway.test.ts`):
+  - N parallel identical requests from one user cause exactly one provider call and one cache row (per-user single-flight, P-11)
   - parallel requests from one user at the quota boundary never exceed the limit
   - parallel requests from different users at the global budget boundary never exceed the budget
-  - a user holding their quota lock does not block another user's reservation
+  - reservations stay correct under a `REPEATABLE READ` session default, and no lock or transaction is held during the provider call (one global lock, D-44, replaces the per-user lock test of D-29)
   - the counting rules of 9.2.1 per status, and the UTC day/month boundaries
   - a timeout is recorded with estimated cost and is not cached
-  - a stale `reserved` row is swept to `abandoned`
+  - a stale `reserved` row can be marked `abandoned` by the operator without changing its charge, and a late settlement still wins (`operations-sql.test.ts`)
   - an invalidated cache entry can be regenerated
   - schema-invalid output is not cached
+- **Dictionary** (implemented, `tests/integration/dictionary.test.ts`): plan R2-1 scenarios, concurrent adoption (I1, I2), at most one charged call per search (D-36), a double submission by one user makes one charged call, stale in-flight results never overwrite newer revisions (R2-3).
 - **Data integrity:**
   - saving a form whose `word_form_id` belongs to another lexeme fails at the database
   - concurrent identical saves create one item
@@ -1006,7 +1059,10 @@ Required scenario tests (also listed in [AGENTS.md](../AGENTS.md) section 5):
 
 Other rules:
 
-- **Fake LLM**: `LLM_PROVIDER=fake` selects a `FakeLlmProvider` that returns deterministic fixtures keyed by input and can simulate delay, timeout, invalid output, and errors. Tests and CI never call OpenAI.
+- **Fake LLM**: `LLM_PROVIDER=fake` (the default; refused in production) selects the fake provider (`llm/infrastructure/fake-provider.ts`), which serves the reviewed fixtures for their exact requests and schema-valid `[fake] …` placeholders for anything else, under `fake:<model>` ids. Delays, timeouts, invalid output, and provider errors are simulated by stub providers passed to `createLlmModule` in tests. Tests and CI never call OpenAI.
+- **Destructive test setup** (`TRUNCATE` in `tests/support/reset-database.ts`, the E2E global setup, and the live evaluation's reset) first checks the configured URL (an approved host, a `*_test` name, different from `DATABASE_URL`) **and** the live connection (`SELECT current_database()` must be that `*_test` database); a connection to any other database is refused before anything runs (`tests/integration/test-database-guard.test.ts`). Approved hosts are loopback (`localhost`, `127.0.0.1`, `[::1]`) plus hosts named exactly in `TEST_DATABASE_ALLOWED_HOSTS` (e.g. a CI service container), with no wildcards (D-50).
+- **LLM evaluation** (`tests/eval/`, D-50): every call goes through `createLlmModule` → `LlmGateway` as a system job (`user_id NULL`), so it is reserved, budget-checked (the stage cap is the run's global budget), settled, and recorded in `llm_usage`. The llm module exports no constructor for a real provider. Offline tests use the real gateway with a stub or fake provider and an in-memory ledger; paid stages require `LLM_EVAL_LIVE=<stage>`, run on the reset `*_test` database, and are owner-run only.
+- **E2E never reaches a paid provider (D-47)**: `playwright.config.ts` loads the developer's `.env`, and Playwright starts the web server with `{ ...process.env, ...webServer.env }`. The web server env is therefore built by `tests/support/e2e-server-env.ts`: it pins `LLM_PROVIDER=fake` and the D-27 limits and removes every `OPENAI_*` variable. Config load fails (`assertSafeE2eServerEnv`) unless the effective server env passes the check. Second layer: the server refuses to start when `E2E_AUTH_BYPASS=true` with a provider other than `fake` or with `OPENAI_API_KEY` set (`config.ts`). Regression test: `tests/support/e2e-server-env.test.ts` (synthetic keys only). E2E global setup truncates the LLM and dictionary tables of the `_test` database before each run.
 - **Auth in E2E**: Google OAuth can't be automated reliably. In `NODE_ENV=test` with `E2E_AUTH_BYPASS=true` (both required, and refused in production builds by a startup check), a test-only route creates a user + session directly through Better Auth's internal adapter and sets the cookie. The real OAuth flow is checked manually before releases.
 - **Time**: the `Clock` port is injected everywhere scheduling or quotas depend on time.
 
@@ -1018,19 +1074,25 @@ All configuration comes from environment variables, parsed once at startup by `s
 
 ## 15. Observability (MVP level)
 
-- Structured JSON logs from the server (request id, user id hash, route, status, latency). Tokens, cookies, emails, and LLM inputs are never logged.
-- `llm_usage` is the source of truth for LLM cost and cache-hit reporting. `insufficient_quota` and auth errors from the provider are logged at error level as operator alerts.
+- Planned: structured JSON logs from the server (request id, user id hash, route, status, latency); deferred (plan R2-6). Today the server logs error names and codes only, never messages, tokens, cookies, emails, or LLM inputs and outputs.
+- `llm_usage` is the source of truth for LLM cost and gateway cache-hit reporting (queries in `docs/operations.sql`). `insufficient_quota` and auth errors from the provider are logged at error level as operator alerts.
 - No external APM in the MVP.
 
 ## 16. Operator procedures (MVP, SQL-based)
 
-These will be kept as reviewed, parameterized SQL in `docs/operations.sql` once implemented. Each runs in one transaction.
+Implemented as reviewed, parameterized SQL in `docs/operations.sql` (psql variables, never pasted values). Each block is labelled `[READ ONLY]` or `[MUTATES]`; every mutation is one transaction, scoped by its parameters, and returns the rows it changed. Every block is executed by `tests/integration/operations-sql.test.ts` against the `*_test` database.
 
-| Procedure | Steps |
-| --- | --- |
-| Invite a user | Insert the lowercased email into `allowed_emails` (or add it to `ALLOWED_EMAILS` and restart). |
-| Remove a user's access | Delete from `allowed_emails`, **then** delete the user's rows from `session`. Their data stays until account deletion. |
-| Delete an account | Delete the `user` row. Cascades remove sessions, accounts, settings, vocabulary, cards, logs, and reports. `llm_usage.user_id` is set to null. |
-| Invalidate bad AI content | Set `llm_cache.invalidated_at` for the affected key(s). Optionally delete the affected `morph_lookups` row so the next lookup re-analyzes. Saved vocabulary is unaffected (snapshots). |
-| Merge duplicate lexemes | Choose the surviving lexeme. Repoint `word_forms` (merging rows that would collide on `(lexeme_id, form_key, tag_key)`), then `vocabulary_items` (if a user has both, keep the older item and its card, and move the other item's review logs onto that card only after review). Then `lexeme_translations` (keep the survivor's) and `morph_lookup_results`. Delete the duplicate lexeme last; `RESTRICT` prevents deleting anything still referenced. |
-| Check spend | Sum `cost_micro_usd` (and estimates for `reserved`/`abandoned`) by day and by user; compare with the provider dashboard. |
+| Procedure | Blocks | Steps |
+| --- | --- | --- |
+| Invite a user | `invite-user` | Insert the lowercased email into `allowed_emails` (or add it to `ALLOWED_EMAILS` and restart). |
+| Remove a user's access | `remove-access`, `list-sessions` | Delete from `allowed_emails`, **then** delete the user's rows from `session`. Their data stays until account deletion. |
+| Delete an account | `delete-account` | Delete the `user` row. Cascades remove sessions, accounts, settings, and reports (later also vocabulary, cards, logs). `llm_usage.user_id` is set to null. |
+| Find reported content | `open-reports`, `close-report` | List open reports with their targets; after handling, close one by id (`resolved` or `dismissed`). |
+| Invalidate a bad analysis | `inspect-analysis`, `invalidate-analysis` | Tombstone + revision increment on the form's active `morph_lookups` rows (plan R2-3, C-3). The next search regenerates under the new revision; old cached outputs can't return. Only active rows are touched, so a repeat changes nothing. |
+| Invalidate a bad translation | `inspect-translations`, `invalidate-translation` | Tombstone + revision increment on one `(lexeme, language)` row. Only a refill generated for the new revision can replace it; cached lookup outputs can't revive it. |
+| Invalidate bad details | `invalidate-details` | Set `llm_cache.invalidated_at` on one active details entry (the report's target id); the next request regenerates it. |
+| Check spend and cache use | `spend-by-day`, `spend-by-user-day`, `spend-by-model`, `cache-hit-rate` | Sum `charged_cost_micro_usd` over a UTC date range (reserved and abandoned rows are already charged at their estimate); compare with the provider dashboard. The cache-hit rate covers requests that reached the gateway; searches answered from the stored dictionary are not in the ledger (D-46). |
+| Stale reservations | `stale-reservations`, `abandon-reservation` | List `reserved` rows older than a threshold (never under 10 minutes); mark one, by id, `abandoned`. Accounting is unchanged and a late settlement still wins. |
+| Merge duplicate lexemes | not scripted yet | Choose the surviving lexeme. Repoint `word_forms` (merging rows that would collide on `(lexeme_id, form_key, tag_key)`), then `vocabulary_items` (if a user has both, keep the older item and its card, and move the other item's review logs onto that card only after review). Then `lexeme_translations` (keep the survivor's) and `morph_lookup_results`. Delete the duplicate lexeme last; `RESTRICT` prevents deleting anything still referenced. |
+
+Invalidation never cancels or rewrites in-flight requests: a request generated for the old revision is discarded as stale (a retryable error for that user, D-46), and saved vocabulary is never affected (snapshots).

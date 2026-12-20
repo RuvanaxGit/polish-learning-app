@@ -6,6 +6,8 @@ export const apiErrorSchema = z.object({
     code: z.string(),
     message: z.string(),
     issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+    /** ISO 8601 UTC instant when a quota resets; only on quota_exceeded (429), and only when known. */
+    resetsAt: z.iso.datetime().optional(),
   }),
 });
 
