@@ -10,6 +10,10 @@ export const DAILY_NEW_LIMIT_MAX = 200;
 export const DESIRED_RETENTION_MIN = 0.7;
 export const DESIRED_RETENTION_MAX = 0.97;
 
+/**
+ * True when the runtime resolves `value` as a time zone: a named IANA zone or a
+ * fixed UTC offset such as `+02:00`. Values stored before D-60 passed this check.
+ */
 export function isValidTimeZone(value: string): boolean {
   try {
     // Throws RangeError for names the runtime's IANA database doesn't know.
@@ -21,11 +25,27 @@ export function isValidTimeZone(value: string): boolean {
   }
 }
 
+/** Offset identifiers are the only time zone identifiers that start with a sign. */
+export function isOffsetTimeZone(value: string): boolean {
+  return /^[+-]/.test(value);
+}
+
+/**
+ * True for a named zone the runtime resolves (D-60). Offsets are rejected: they
+ * have no DST rules, and PostgreSQL reads POSIX-style offsets with the opposite sign.
+ */
+export function isNamedTimeZone(value: string): boolean {
+  return !isOffsetTimeZone(value) && isValidTimeZone(value);
+}
+
 const hasAtMostTwoDecimals = (value: number) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
 
 export const translationLanguageSchema = z.enum(translationLanguages);
 export const uiLocaleSchema = z.enum(uiLocales);
-export const timezoneSchema = z.string().min(1).max(64).refine(isValidTimeZone, 'Unknown time zone');
+/** New values only (D-60): a stored offset is still honoured, but saving one is refused. */
+export const timezoneSchema = z.string().min(1).max(64)
+  .refine(value => !isOffsetTimeZone(value), { message: 'Choose a named time zone such as Europe/Warsaw, not a UTC offset', abort: true })
+  .refine(isValidTimeZone, 'Unknown time zone');
 export const dailyNewLimitSchema = z.int().min(DAILY_NEW_LIMIT_MIN).max(DAILY_NEW_LIMIT_MAX);
 export const desiredRetentionSchema = z.number()
   .min(DESIRED_RETENTION_MIN)

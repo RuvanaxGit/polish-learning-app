@@ -53,9 +53,9 @@ WHERE lower(u.email) = lower(btrim(:'email')) AND s.expires_at > now()
 ORDER BY s.created_at DESC;
 
 -- @block delete-account
--- [MUTATES] Delete an account. Cascades to sessions, accounts, settings, and
--- content reports (and, in later phases, vocabulary, cards, and review logs).
--- llm_usage rows keep their history with user_id set to NULL. Remove the
+-- [MUTATES] Delete an account. Cascades to sessions, accounts, settings,
+-- content reports, and all saved vocabulary with its cards and review logs
+-- (not recoverable). The shared dictionary is not touched. llm_usage rows keep their history with user_id set to NULL. Remove the
 -- allowlist entry too, or the person can sign up again.
 -- @params email
 BEGIN;

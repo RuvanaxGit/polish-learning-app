@@ -64,6 +64,18 @@ export type TranslationWrite = Readonly<{
   llmCacheId: string;
 }>;
 
+/** A word form with every stored reading of its spelling for the same lexeme (D-54, AC-5). */
+export type StoredFormReadings = Readonly<{
+  id: string;
+  form: string;
+  formKey: string;
+  /** Ordered by tag key; the picked reading is one of them. */
+  readings: readonly GrammaticalTags[];
+}>;
+
+/** A lexeme's short translation in one language; lexeme, language, and revision identify one text (D-56). */
+export type StoredTranslation = Readonly<{ text: string | null; revision: number }>;
+
 export interface DictionaryRepository {
   findLookup(formKey: string, provider: string, providerVersion: string, language: TranslationLanguage): Promise<LookupRead>;
   /** One transaction; see ProjectionOutcome. Never overwrites adopted analyses or stored translations. */
@@ -73,6 +85,10 @@ export interface DictionaryRepository {
   findLexeme(id: string): Promise<StoredLexeme | null>;
   wordFormExists(id: string): Promise<boolean>;
   translationExists(lexemeId: string, language: TranslationLanguage): Promise<boolean>;
+  /** The word form if it belongs to the lexeme, with all readings of its spelling; null otherwise. */
+  findFormReadings(wordFormId: string, lexemeId: string): Promise<StoredFormReadings | null>;
+  /** The short translation row: `text` is null when absent or invalidated; `revision` is 0 when absent (R2-3). */
+  findTranslation(lexemeId: string, language: TranslationLanguage): Promise<StoredTranslation>;
   /** Operator invalidation (R2-3): tombstone + revision increment. Returns the new revision, or null if nothing active. */
   invalidateLookup(formKey: string, provider: string, providerVersion: string): Promise<number | null>;
   invalidateTranslation(lexemeId: string, language: TranslationLanguage): Promise<number | null>;

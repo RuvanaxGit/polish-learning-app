@@ -1,11 +1,11 @@
 # Architecture: Polish Learning App
 
 Status: Approved; implementation in progress (revision 4)
-Last updated: 2026-12-20
+Last updated: 2026-12-24
 
 Related documents: [PRD.md](PRD.md), [DECISIONS.md](DECISIONS.md), [../AGENTS.md](../AGENTS.md), [../README.md](../README.md)
 
-This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). Step 3.3 (2026-11-20): the `Clock` port (`server/core/shared/clock.ts`, fixed clock in `tests/support/fixed-clock.ts`), canonical JSON for cache keys (`server/core/shared/canonical-json.ts`), and the LLM errors with their 429/503/502 mappings. Step 3.4 (2026-11-20): migration `0002_dictionary_llm` with the dictionary and LLM tables (sections 7.3 and 7.6). Step 3.5 (2026-11-20): the LLM gateway (section 9.3, D-44, D-45) with config, fake provider, and the cache and ledger store. Step 3.6 (2026-11-21): the dictionary module (`server/core/modules/dictionary/`, D-46): `lookupWord` (projection reuse, cold lookup with adoption, at most one charged call per search), `getDetails` (details v2 through the gateway, no `word_forms` writes), `reportContent`, and revision-aware invalidation. Step 3.7 (2026-11-21): the dictionary and usage endpoints (section 5, D-47) and the E2E fake-provider invariant (section 13). Step 3.8 (2026-11-21): the search page, result cards, details page with paradigm tables, report dialog, and the usage card in settings (D-48). Step 3.9 (2026-11-21): this reconciliation (plan corrections C-1…C-15 applied below) and the operator SQL for the LLM and dictionary tables (section 16, `docs/operations.sql`). Step 3.10 (2026-11-21): the evaluation harness runs through the gateway as a system job, ending the D-38 exception (section 13, D-50). **Phase 3 is implemented and accepted by the owner**; known limitations are listed in DECISIONS (D-49, D-50, R-21, R-22, R-26, R-28). **Phase 4** (saved vocabulary and FSRS review, including the dashboard's study counts) was approved on 2026-12-20 (D-51–D-62; plan `.claude/plans/phase-4.md`); statistics are Phase 5. Not built yet: vocabulary, review, statistics (sections 6.4–6.6, 7.4–7.5). Where the approved Phase 4 design differs from those sections, a note at the top of the section points to the decision; the sections are rewritten as the steps implement them. Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
+This document describes the target architecture for the MVP. **Implemented so far:** Phase 1 (2026-11-09): project skeleton, Docker Compose PostgreSQL, Drizzle client and migration tooling, config parsing, composition root, `GET /api/health`, lint boundary rules, and test infrastructure. Phase 2 (2026-11-10): Better Auth with Google and the allowlist (section 8), the identity module (settings, allowlist), `GET /api/me`, `PATCH /api/settings`, the CSRF middleware, test-only session seeding, and the login, dashboard (placeholder), and settings screens. Phase 3 steps 3.0–3.1 (2026-11-14): the LLM evaluation kit, which includes draft prompts, accounting functions, the `LlmProvider` port with its OpenAI adapter, the model price table, and an offline-tested evaluation harness (`tests/eval/`). Step 3.2 (live evaluation, 2026-11-15 to 2026-11-20): models selected (D-42), details redesigned as v2 with compact paradigms (D-40), canonical tag convention applied to lookup and details (D-41), prompt baseline frozen with version fingerprints and reviewed fake-provider fixtures in `server/core/modules/llm/fixtures/` (D-43). Step 3.3 (2026-11-20): the `Clock` port (`server/core/shared/clock.ts`, fixed clock in `tests/support/fixed-clock.ts`), canonical JSON for cache keys (`server/core/shared/canonical-json.ts`), and the LLM errors with their 429/503/502 mappings. Step 3.4 (2026-11-20): migration `0002_dictionary_llm` with the dictionary and LLM tables (sections 7.3 and 7.6). Step 3.5 (2026-11-20): the LLM gateway (section 9.3, D-44, D-45) with config, fake provider, and the cache and ledger store. Step 3.6 (2026-11-21): the dictionary module (`server/core/modules/dictionary/`, D-46): `lookupWord` (projection reuse, cold lookup with adoption, at most one charged call per search), `getDetails` (details v2 through the gateway, no `word_forms` writes), `reportContent`, and revision-aware invalidation. Step 3.7 (2026-11-21): the dictionary and usage endpoints (section 5, D-47) and the E2E fake-provider invariant (section 13). Step 3.8 (2026-11-21): the search page, result cards, details page with paradigm tables, report dialog, and the usage card in settings (D-48). Step 3.9 (2026-11-21): this reconciliation (plan corrections C-1…C-15 applied below) and the operator SQL for the LLM and dictionary tables (section 16, `docs/operations.sql`). Step 3.10 (2026-11-21): the evaluation harness runs through the gateway as a system job, ending the D-38 exception (section 13, D-50). **Phase 3 is implemented and accepted by the owner**; known limitations are listed in DECISIONS (D-49, D-50, R-21, R-22, R-26, R-28). **Phase 4** (saved vocabulary and FSRS review, including the dashboard's study counts) was approved on 2026-12-20 (D-51–D-62; plan `.claude/plans/phase-4.md`); statistics are Phase 5. Step 4.1 (2026-12-21, accepted): the `Scheduler` port and its `ts-fsrs` 6.0.1 FSRS-6 adapter in `server/core/modules/review/` (D-52), loaded and checked at server start; `localDayStart` with native `Temporal` (D-59); named-zone-only time zone contract (D-60); `ConflictError` with its `409` mapping. Steps 4.2–4.9 (2026-12-21 to 2026-12-24, accepted): migration `0003` with `vocabulary_items`, `cards`, and `review_logs` (sections 7.4–7.5, D-58) and the E2E ledger check (D-61); the vocabulary use cases (6.4), translation conversion (6.6), and the review engine (6.5); their HTTP API (section 5, D-63); and the vocabulary, review, and dashboard screens (D-64–D-66). Step 4.10 (closeout, D-67) awaits owner review; known limitations are listed there. Not built yet: statistics (the `stats` module and `GET /api/stats/overview`, Phase 5). Everything else is still the plan. Where a choice involves a real tradeoff, the alternatives are described so the decision can be revisited.
 
 ---
 
@@ -49,7 +49,7 @@ Versions checked against official sources on 2026-11-08. Exact versions are pinn
 | Database | PostgreSQL | 18.x (18.6) | Docker image `postgres:18.6`. Built-in `uuidv7()`. Volume path changed to `/var/lib/postgresql` in 18 ([image docs](https://hub.docker.com/_/postgres/)). |
 | ORM | Drizzle ORM + drizzle-kit | 0.45.x stable (1.0 is at rc.5) | Driver: `node-postgres` (`pg`). See [DECISIONS.md](DECISIONS.md) OD-01. |
 | Auth | Better Auth | 1.7.x | Core library mounted directly, Drizzle adapter, Google provider ([Nuxt integration](https://better-auth.com/docs/integrations/nuxt), [Google](https://better-auth.com/docs/authentication/google), [security](https://better-auth.com/docs/reference/security)). |
-| Spaced repetition | ts-fsrs | 6.x | v6 supports FSRS-3 … FSRS-7; `DefaultScheduler` defaults to FSRS-7 ([updates](https://open-spaced-repetition.github.io/ts-fsrs/updates/)). See OD-02. |
+| Spaced repetition | ts-fsrs | 6.0.1 (exact pin) | v6 supports FSRS-3 … FSRS-7; `DefaultScheduler` defaults to FSRS-7 ([updates](https://open-spaced-repetition.github.io/ts-fsrs/updates/)), so FSRS-6 is selected explicitly (D-52, resolving OD-02). One dependency, `@open-spaced-repetition/srs-kit` (BSD-3-Clause); neither has install scripts. |
 | LLM | OpenAI (`openai` SDK) | 7.56.0 (D-37) | Responses API, `responses.create()` + `zodTextFormat()` ([structured outputs](https://github.com/openai/openai-node/blob/main/docs/structured-outputs.md)); output validated by the adapter. |
 | Type checking | TypeScript + vue-tsc | TS 6.0.x, vue-tsc 3.x | Not TS 7: the native compiler is not supported by `vue-tsc` / `nuxt typecheck` (D-23). |
 | Unit/integration tests | Vitest | current | |
@@ -115,9 +115,9 @@ Paths marked `(P1)`, `(P2)`, `(P3)` exist since that phase; the rest are planned
 ```text
 .
 ├─ app/                         # Nuxt 4 app directory (client + SSR) (P1)
-│  ├─ pages/                    # index = dashboard, the default landing page (P1, D-18); settings, login (P2); search, dictionary/[lexemeId] (P3); review, vocabulary
-│  ├─ components/               # dictionary/ (results, details, paradigm tables, report dialog), settings/LlmUsageCard (P3)
-│  ├─ composables/              # useUiStrings (P1); useAuth, useSettingsApi (P2); useDictionaryApi (P3); useReviewSession, ...
+│  ├─ pages/                    # index = dashboard, the default landing page (P1, D-18; review counts and search field 4.9); settings, login (P2); search, dictionary/[lexemeId] (P3); vocabulary/index, vocabulary/[id] (4.7); review (4.8)
+│  ├─ components/               # dictionary/ (results, details, paradigm tables, report dialog), settings/LlmUsageCard (P3); vocabulary/ (4.7); review/ (4.8)
+│  ├─ composables/              # useUiStrings (P1); useAuth, useSettingsApi (P2); useDictionaryApi (P3); useVocabularyApi (4.7), useReviewApi (4.8)
 │  ├─ locales/en.ts             # all UI strings (prepares later i18n) (P1)
 │  ├─ layouts/                  # default.vue (P1)
 │  ├─ middleware/auth.global.ts # redirects signed-out users to /login, signed-in users away from it (P2)
@@ -139,12 +139,12 @@ Paths marked `(P1)`, `(P2)`, `(P3)` exist since that phase; the rest are planned
 │     │  ├─ client.ts           # pg Pool + drizzle() (P1)
 │     │  ├─ health.ts           # database health check (P1)
 │     │  └─ schema/index.ts     # schema entry; one file per module + auth.ts (P2: auth, identity; P3: dictionary, llm)
-│     ├─ shared/                # errors, Clock, canonical JSON, text normalization (P3)
+│     ├─ shared/                # errors, Clock, canonical JSON, text normalization (P3); ConflictError, localDayStart (P4, D-59)
 │     └─ modules/
 │        ├─ identity/           # settings, allowlist (P2)
 │        ├─ dictionary/         # lookup, details, reports, projections, invalidation (P3, D-46)
 │        ├─ vocabulary/
-│        ├─ review/             # cards, FSRS scheduling, review queue
+│        ├─ review/             # cards, FSRS scheduling, review queue (P4: Scheduler port + ts-fsrs FSRS-6 adapter, D-52)
 │        ├─ stats/
 │        └─ llm/                # gateway, providers (OpenAI, fake), cache and ledger store, quotas, prompts, usage summary (P3)
 ├─ drizzle/                     # generated SQL migrations (committed) (P2: 0000, 0001; P3: 0002)
@@ -201,7 +201,7 @@ FSRS-scheduled review is the **only** study mode in the MVP (D-19). There is no 
 Rules:
 
 - A module calls another module only through that module's `index.ts` exports, never by reaching into its `domain/` or `infrastructure/`.
-- Modules do not query other modules' tables directly. The one exception is `stats`, which is an explicitly read-only reporting module and may read `review` and `vocabulary` tables.
+- Modules do not query other modules' tables directly. Two read-only exceptions: vocabulary may read `cards` in one select-only file (D-57, above), and `stats` (Phase 5) is an explicitly read-only reporting module and may read `review` and `vocabulary` tables.
 - Cross-module writes that must be atomic (for example "save vocabulary item + create card", Phase 4) go through a `UnitOfWork` port that passes one Drizzle transaction to the repositories involved. The LLM cache insert and the dictionary projections are **not** such a write: the dictionary module projects the stored output in its own transaction after the gateway has committed, and a failed projection rebuilds itself from the cache at no LLM cost (plan P-1, C-1; D-46).
 - These rules are enforced with ESLint `no-restricted-imports` patterns (no extra dependency) and checked in code review.
 
@@ -231,18 +231,27 @@ All endpoints are JSON, under `/api`, and require an authenticated session excep
 | POST | `/api/dictionary/details` | Meanings, examples, forms for a lexeme in the current language. **Implemented** | maybe (cache miss) |
 | POST | `/api/dictionary/reports` | Report a wrong AI result. **Implemented** | no |
 | GET | `/api/llm/usage` | The caller's AI usage in the current UTC day. **Implemented** (`shared/contracts/llm-usage.ts`) | no |
-| GET | `/api/vocabulary` | List with filter/sort/pagination | no |
-| POST | `/api/vocabulary` | Save lemma / form / both (idempotent per natural key) | no |
-| GET | `/api/vocabulary/:id` | Item detail, card state, review history | no |
-| PATCH | `/api/vocabulary/:id` | Edit translation/note, archive/unarchive | no |
-| POST | `/api/vocabulary/:id/translation-preview` | Proposed translation in the current language | maybe (cache miss) |
-| PUT | `/api/vocabulary/:id/translation` | Apply a confirmed re-translation | no |
-| DELETE | `/api/vocabulary/:id` | Delete item, card, logs | no |
-| GET | `/api/review/queue` | Today's counts + next cards with interval previews | no |
-| POST | `/api/review/answers` | Record rating (idempotent by `clientReviewId`); returns updated card and next queue head | no |
+| GET | `/api/vocabulary` | List with filter/sort/pagination. **Implemented** (`shared/contracts/vocabulary.ts`) | no |
+| POST | `/api/vocabulary` | Save lemma / form / both (idempotent per natural key). **Implemented** | no |
+| GET | `/api/vocabulary/:id` | Item detail, card state, review history. **Implemented** | no |
+| PATCH | `/api/vocabulary/:id` | Edit translation/note, archive/unarchive. **Implemented** | no |
+| POST | `/api/vocabulary/:id/translation-preview` | Proposed translation in the current language. **Implemented** | maybe (cache miss) |
+| PUT | `/api/vocabulary/:id/translation` | Apply a confirmed re-translation. **Implemented** | no |
+| DELETE | `/api/vocabulary/:id` | Delete item, card, logs. **Implemented** | no |
+| GET | `/api/review/queue` | Today's counts + next cards with interval previews. **Implemented** (`shared/contracts/review.ts`) | no |
+| POST | `/api/review/answers` | Record rating (idempotent per submission, D-55); returns the recorded review and the queue. **Implemented** | no |
 | GET | `/api/stats/overview` | Dashboard aggregates | no |
 
-Phase 4 (D-51) builds the vocabulary and review endpoints, with the contracts in DECISIONS D-55 and D-56 and plan sections 5.C and 5.F; `GET /api/review/queue?limit=0` returns counts only, for the dashboard (D-62). `GET /api/stats/overview` is Phase 5.
+Phase 4 (D-51) built the vocabulary and review endpoints, with the contracts in DECISIONS D-55 and D-56 and plan sections 5.C and 5.F; `GET /api/review/queue?limit=0` returns counts only, for the dashboard (D-62). `GET /api/stats/overview` is Phase 5.
+
+Vocabulary and review endpoints (Phase 4 step 4.6, D-63). Same handler shape as the dictionary endpoints, with `server/utils/vocabulary-responses.ts` and `review-responses.ts` as the mappers. The translation language is read from settings, never accepted as the current language from the request. Every response sets `Cache-Control: private, no-store`.
+
+- **Route and query input:** `:id` must be a UUID (`400`); another user's item or card is `404`. Query strings are strict: an unknown parameter is `400`. List: `search` (≤ 300 characters in transport; the module allows 100 after normalization), `kind`, `pos`, `language`, `archived` (`active` default, `archived`, `all`), `sort` (`added`, `due`, `alphabetical`), `limit` 1–100, `offset`. Queue: `limit` 0–50 (default 10).
+- **Items** carry the snapshot (no `formKey`, no user id), `version`, and a `card` summary (`state`, `dueAt`, `reps`, `lapses`, `lastReviewAt`, `version`, `suspended`). Times are ISO 8601 UTC; card states are names (`new`, `learning`, `review`, `relearning`); ratings are 1–4.
+- **Save** `{ lexemeId, wordFormId?, mode, translation, translationLanguage, sourceQuery? }`: `201 { items: [{ item, created }] }` when any item was created, `200` when all already existed.
+- **PATCH** takes either `{ archived }` alone or `{ expectedVersion, translation?, note? }` with at least one field (`note: null` clears it); anything else is `400`. Both return the item.
+- **Delete** answers `204` with no body. **Preview** takes `{}`; **confirm** `{ expectedVersion, confirmOverwriteEdited, proposal: { text, language, revision } }` returns the item.
+- **Answer** `{ clientReviewId, cardId, expectedVersion, rating, durationMs? }`: `200 { review: { cardId, rating, reviewedVersion, stateAfter, dueAfter, reviewedAt, replayed }, queue }`; `queue` is the queue response or `null` (D-60). Refusals are `409` with the codes of D-55.
 
 Lookup, details, and translation preview use `POST` even though they read, because a cache miss consumes quota and calls a paid API. Not exposing them as `GET` keeps them out of prefetching, link previews, and CSRF-by-image.
 
@@ -253,7 +262,7 @@ Dictionary and usage endpoints (Phase 3 step 3.7, D-47). Handlers follow `requir
 - **Reports** `{ targetType, targetId (≤ 80), reason? (≤ 500 code points, nullable) }`: `201 { id }` for a new report, `200 { id }` when the caller already has an open report on the target. Reports are per user; there is no read endpoint. Malformed target → `400`, missing target → `404`.
 - **Usage**: `{ day, resetsAt, available, lookups: { used, limit, available }, details: { used, limit, available }, tokens: { used, limit } }`. A bucket is `available` exactly when the gateway's reservation decision would admit the **cheapest possible** request (1 token, 1 µUSD) and the kill switch is on. It is not a guarantee: the next request's estimate is unknown here, so a larger request can still get `429`/`503`. Top-level `available` = either bucket is available. Global budget amounts are never returned. The summary is read-only and takes no lock; the reservation stays authoritative.
 
-Error responses share one body, `{ error: { code, message, issues?, resetsAt? } }` (`shared/contracts/errors.ts`), produced only by `server/utils/api-error-mapping.ts`. Implemented mappings: validation `400 validation_failed` (with `issues`), `404 not_found`, other domain errors `400`, `429 quota_exceeded` (`QuotaExceededError`; `resetsAt` = ISO 8601 UTC start of the next quota day, included only when known), `503 llm_unavailable` (`LlmUnavailableError`: kill switch or global budget, one generic message for both), `502 llm_failed` (`LlmFailedError`: provider failure or unusable output), and `500 internal_error` for anything unexpected. LLM errors use fixed client messages: internal reasons, provider messages, and stack traces never reach the client.
+Error responses share one body, `{ error: { code, message, issues?, resetsAt? } }` (`shared/contracts/errors.ts`), produced only by `server/utils/api-error-mapping.ts`. Implemented mappings: validation `400 validation_failed` (with `issues`), `404 not_found`, `409` with the conflict's own code (`ConflictError`, Phase 4: for example `timezone_unsupported`, `card_changed`, `item_changed`; the codes are a closed union in `server/core/shared/errors.ts`), other domain errors `400`, `429 quota_exceeded` (`QuotaExceededError`; `resetsAt` = ISO 8601 UTC start of the next quota day, included only when known), `503 llm_unavailable` (`LlmUnavailableError`: kill switch or global budget, one generic message for both), `502 llm_failed` (`LlmFailedError`: provider failure or unusable output), and `500 internal_error` for anything unexpected. LLM errors use fixed client messages: internal reasons, provider messages, and stack traces never reach the client.
 
 ---
 
@@ -340,69 +349,89 @@ Details never modify saved vocabulary items.
 
 ### 6.4 Save to vocabulary
 
-> **Superseded in part by D-54 (approved 2026-12-20; step 4.3).** One form item per user, lexeme, and normalized spelling, holding every reading the server resolves (not only the client's `wordFormIds`); snapshots of lemma, part of speech, and tags; a server-derived `translation_source`; `409 translation_language_changed` when the language the user saw differs from settings. This section is rewritten when step 4.3 is implemented.
+**Implemented in step 4.3** (D-54, D-57; `server/core/modules/vocabulary/application/save-vocabulary.ts`). HTTP endpoint `POST /api/vocabulary` since step 4.6 (section 5).
 
 ```mermaid
 sequenceDiagram
-  participant B as Browser
-  participant UC as SaveVocabularyUseCase
+  participant H as Handler
+  participant UC as saveVocabulary
+  participant D as dictionary.getSaveSource
+  participant R as review.cards
   participant DB as Postgres
-  B->>UC: { lexemeId, wordFormId?, mode: lemma or form or both, translation, translationEdited }
-  UC->>DB: load user settings (translation language)
-  UC->>DB: BEGIN
-  UC->>DB: insert vocabulary_items ON CONFLICT DO NOTHING per kind
-  Note over UC,DB: composite FK guarantees wordFormId belongs to lexemeId
-  UC->>DB: insert cards (state New, due now) for each newly created item
+  H->>UC: { lexemeId, wordFormId?, mode: lemma|form|both, translation, translationLanguage, sourceQuery? } + current settings language
+  UC->>UC: length/blank checks; wordFormId required for form/both; language seen != settings -> 409 translation_language_changed
+  UC->>D: lexeme, the picked form with every reading of its spelling, active translation (no LLM)
+  D-->>UC: SaveSource (unknown lexeme or form of another lexeme -> 404)
+  UC->>DB: BEGIN (READ COMMITTED, UnitOfWork)
+  loop lemma item first, then form item
+    UC->>DB: INSERT vocabulary_items ... ON CONFLICT DO NOTHING
+    opt inserted
+      UC->>R: create(tx): New card, due now
+    end
+    UC->>DB: read the item (new or existing) with its card
+  end
   UC->>DB: COMMIT
-  UC-->>B: created items + already-existing items
+  UC-->>H: items, each with created true/false
 ```
 
-- The translation snapshot is whatever the user confirmed in the save dialog: the cached short translation (`translation_source = 'generated'`) or their edited text (`'edited'`).
-- For "both", the lemma item and the form item each get their own snapshot and card.
-- `ON CONFLICT DO NOTHING` on the partial unique indexes makes double clicks and parallel tabs safe. Existing items are returned unchanged. Their translation is **not** overwritten by a repeated save.
+- The confirmed text is stored exactly as sent. `translation_source` is `generated` when it equals the active `lexeme_translations` row for the lexeme and language at save time, otherwise `edited` (a missing, changed, or invalidated row gives `edited`; R-33).
+- A form item stands for the spelling: its `form_tags` hold every reading the dictionary has stored for the lexeme and `form_key`, whichever `wordFormId` was sent (AC-5). A form spelled like its lemma (`dom` as accusative) is saved as the lemma item only, since a second card would ask the same question.
+- For "both", the lemma item and the form item each get their own snapshot and card. Every save inserts the lemma before the form, so parallel saves wait on the unique indexes in one order.
+- `ON CONFLICT DO NOTHING` on the partial unique indexes makes double clicks and parallel tabs safe. Existing items are returned unchanged with `created: false`, including archived ones, which stay archived. A failure while creating a card rolls back the whole save.
+
+**Managing items** (step 4.3, `manage-vocabulary.ts`). Every operation is scoped by the session user; another user's item is `404`.
+
+- **List:** search (NFC, trimmed, at most 100 characters) matches the front text, lemma, and translation with `ILIKE`, with `%`, `_`, and `\` escaped. Filters: kind, part of speech, translation language, and archive state (`active` by default, `archived`, `all`). Sorts: `added` (newest first), `due` (the card's `due_at`, soonest first), `alphabetical` (`COLLATE "pl-x-icu"`). `limit` 1–100 (default 50) and `offset`; the result includes the total.
+- **Detail:** the item with its card summary (state, due time, reps, lapses, last review, card version, suspended). Review history comes from review's public API (`getVocabularyItemDetail`, step 4.5).
+- **Edit:** `expectedVersion` under the item row lock (`409 item_changed`). A changed translation is stored exactly and marked `edited`; the note can be set or cleared. A real change increments the item version; the card is never touched.
+- **Archive / unarchive:** item row lock, then review's `suspend` / `resume` on the card. Only a state change writes: it increments the card version (AC-3) and leaves every FSRS field as it was. The item version is not changed, since it guards text edits and conversion only.
+- **Delete:** deletes the item; its card and logs follow by cascade.
+- Vocabulary reads `cards` only in `infrastructure/card-read-queries.ts` (select-only, D-57); ESLint blocks review's tables in every other vocabulary file.
 
 ### 6.5 Review answer
 
-> **Superseded in part by D-55 and D-62 (approved 2026-12-20; step 4.5).** The answer carries `expectedVersion`; a submission is identified by user, `clientReviewId`, card, version, and rating; the transaction takes a per-user advisory lock and refuses suspended, changed, or not-yet-due cards and new cards over the daily limit (all `409`); the local day start is computed in Node (D-59). This section is rewritten when step 4.5 is implemented.
+**Implemented in step 4.5** (D-55, D-57, D-62; `server/core/modules/review/application/{review-queue,answer-review}.ts`, `infrastructure/drizzle-review-store.ts`). HTTP endpoints `GET /api/review/queue` and `POST /api/review/answers` since step 4.6 (section 5). Review reads settings through identity's `getSettings` (injected in the container) and card content through the card-content port, which vocabulary implements (`createCardContentReader`).
 
 ```mermaid
 sequenceDiagram
-  participant B as Browser
-  participant UC as AnswerReviewUseCase
+  participant H as Handler
+  participant UC as answerReview
   participant S as Scheduler port (ts-fsrs)
   participant DB as Postgres
-  B->>UC: { cardId, rating, clientReviewId, durationMs }
-  UC->>DB: BEGIN; SELECT review_logs by (user_id, client_review_id)
-  alt already recorded
-    UC-->>B: previous result (idempotent)
+  H->>UC: { clientReviewId, cardId, expectedVersion, rating, durationMs? }
+  UC->>UC: validate; read settings (retention, limit, zone)
+  UC->>DB: BEGIN (READ COMMITTED); pg_advisory_xact_lock(REVW, hashtext(user_id))
+  UC->>DB: review_logs by (user_id, client_review_id)
+  alt recorded
+    UC-->>UC: same card, version, rating: replay (replayed true); otherwise 409 review_id_reused
   else new
-    UC->>DB: SELECT card WHERE id AND user_id AND suspended_at IS NULL FOR UPDATE
-    UC->>S: next(cardState, now, rating, desiredRetention)
-    S-->>UC: new card state + log entry
-    UC->>DB: UPDATE cards; INSERT review_logs
-    UC->>DB: COMMIT
-    UC-->>B: updated card summary + next queue head
+    UC->>DB: SELECT card WHERE id AND user_id FOR UPDATE (404 if none); now from Clock
+    UC->>UC: 409 card_suspended, card_changed (version), card_not_due (due_at > now)
+    opt state New
+      UC->>DB: count logs with state_before = New since localDayStart(now, zone): 409 new_limit_reached at the limit
+    end
+    UC->>S: review(card, now, retention, rating)
+    UC->>DB: UPDATE cards (... version + 1) ; INSERT review_logs (card_version = reviewed version)
   end
+  UC->>DB: COMMIT
+  UC->>DB: queue (plain reads after commit) + card content from vocabulary
+  UC-->>H: { review, queue }
 ```
 
-- `now` comes from the `Clock` port, so scheduling is deterministic in tests.
-- The unique index on `review_logs (user_id, client_review_id)` is the final guard against double submits. If two identical requests race past the first `SELECT`, the second insert fails on the unique index, the transaction rolls back, and the use case returns the stored result.
-- **Queue composition** (`GET /api/review/queue` and the "next" part of the answer response), in order:
-  1. learning/relearning cards with `due <= now`
-  2. review cards with `due <= now`, oldest due first
-  3. new cards, oldest `created_at` first, up to `daily_new_limit` minus the new cards already introduced today (counted from `review_logs` with `state_before = New` since the start of the user's local day)
-  Cards in a learning step that are not yet due are reported as "coming back in N minutes", so the client can poll when the next one becomes due.
+- `now` comes from the `Clock` port, so scheduling is deterministic in tests. Preview and answer call the same scheduler function, so an answer equals its preview while card version, retention, and UTC date are unchanged.
+- The advisory lock serializes a user's answers, so identical parallel submissions see each other (the second is a replay), and two new cards cannot both take the last slot. `UNIQUE (user_id, client_review_id)` and `UNIQUE (card_id, card_version)` remain as database backstops. A hash collision of two user ids only makes them wait for each other.
+- **Queue** (`getReviewQueue(userId, limit = 10)`, `limit` 0–50; `0` returns counts only): (1) due Learning and Relearning cards by due time, (2) due Review cards, oldest due first, (3) New cards in the order they were added, up to `min(new remaining, limit − due cards)`. Each card carries its version, state, due time, content from the item snapshot, and the outcome of each rating (`dueAt`, `state`) for the interval buttons. The response includes the server's `now`, the counts, and `nextDueAt` (earliest future due time of a Learning, Review, or Relearning card) for "All done for now". Suspended cards (archived items) never appear.
+- **Counts** (D-62): `due` = Review cards with `due_at <= now`; `learning` = Learning and Relearning cards, due now or later; `newRemaining` = daily limit − today's introductions, never negative. All exclude suspended cards.
+- **Time zones** (D-60): the queue needs the local day, so an unresolvable stored zone makes it `409 timezone_unsupported`, as it does for answers to New cards. Answers to due cards still work; their response then has `queue: null`.
+- **History** (US-11): `listItemReviews(userId, itemId)`, newest first; vocabulary's `getVocabularyItemDetail` returns the item with it.
 
 ### 6.6 Re-translate a saved item into the current language
 
-> **Superseded in part by D-56 (approved 2026-12-20; step 4.4).** The proposal is identified by the `lexeme_translations` revision; the item's concurrency token is an integer `version`; confirm validates the dictionary row at the read immediately before the vocabulary transaction (accepted race, R-33). This section is rewritten when step 4.4 is implemented.
+**Implemented in step 4.4** (D-56; `server/core/modules/vocabulary/application/convert-translation.ts`, dictionary `get-translation.ts`). HTTP endpoints since step 4.6 (section 5). The caller passes the current settings language.
 
-1. `POST /api/vocabulary/:id/translation-preview`: loads the item (scoped by user), takes the user's current language, and reads `lexeme_translations` or runs the `short_translation` feature through the gateway (counts toward the lookup limit on a cache miss). It returns `{ proposedTranslation, language, currentTranslation, currentSource, requiresOverwriteConfirmation, itemVersion }`. Nothing is written to the item.
-2. `PUT /api/vocabulary/:id/translation` with `{ translation, language, confirmOverwriteEdited, expectedVersion }`:
-   - `409` if `expectedVersion` doesn't match `translation_updated_at` (the item changed meanwhile)
-   - `409` if the current source is `edited` and `confirmOverwriteEdited` is not `true`
-   - otherwise updates `translation`, `translation_language`, `translation_source = 'generated'`, `translation_updated_at`
-   - The card's FSRS state is not touched.
+1. **Preview** (`previewTranslation`, for `POST /api/vocabulary/:id/translation-preview`): loads the item (scoped by user, `404`); an item already in the current language is `409 already_in_language`. Dictionary `getOrFetchTranslation` returns the active `lexeme_translations` row, or makes one `short_translation` call through the gateway at the row's revision (cache, lookup quota, ledger), stores it with `saveTranslations`, and reads the row again, as a warm search does. Quota (`429`), unavailable (`503`), and failure (`502`) errors propagate; a model refusal is `502`. It returns `{ itemId, itemVersion, current: { text, language, source }, proposal: { text, language, revision }, requiresOverwriteConfirmation }` and never changes the item.
+2. **Confirm** (`confirmTranslation`, for `PUT /api/vocabulary/:id/translation` with `{ expectedVersion, confirmOverwriteEdited, proposal }`): never calls the LLM and never touches the card. It finds the item (`404`), reads the dictionary row with the read-only `getTranslation`, then, in one transaction with the item row locked, checks in this order: `expectedVersion` (`409 item_changed`), proposal language equals the settings language (`409 translation_language_changed`), the row is active with the same revision **and** text (`409 proposal_changed`), and `confirmOverwriteEdited` for an `edited` item (`409 overwrite_confirmation_required`). Then it sets `translation`, `translation_language`, `translation_source = 'generated'`, and increments `version`.
+   - **Consistency boundary (AC-2):** the dictionary row is read once, before the item transaction, and not re-read inside it. An invalidation between that read and the update is not detected (R-33).
 
 ---
 
@@ -412,7 +441,7 @@ Conventions:
 
 - Table and column names are `snake_case`. Drizzle schema property names are `camelCase`.
 - **IDs (D-28):** entity primary keys are `uuid DEFAULT uuidv7()`, generated by PostgreSQL 18 (time-ordered, index-friendly). This includes the Better Auth tables: Better Auth runs with `advanced.database.generateId: false`, so it inserts without an ID and reads back the database-generated one. All FKs to `"user".id` are `uuid`. Application code never generates entity IDs. Exceptions: tables with natural or composite keys (`allowed_emails`, `user_settings`, `lexeme_translations`, `morph_lookup_results`) and `review_logs.client_review_id`, which is an idempotency key generated by the client.
-- All timestamps are `timestamptz` and stored in UTC. Local-day logic for reviews and stats uses the user's IANA `timezone`. LLM quotas use the UTC day (section 9.2).
+- All timestamps are `timestamptz` and stored in UTC. Local-day logic for reviews and stats uses the user's IANA `timezone`: `localDayStart` (`server/core/shared/local-day.ts`) computes the day start in Node with `Temporal`, and SQL only compares instants (D-59). LLM quotas use the UTC day (section 9.2).
 - Enumerations are `text` columns with `CHECK` constraints rather than PostgreSQL enums, because adding values to a PostgreSQL enum in migrations is awkward and adding to a `CHECK` is not.
 - Every user-owned table has `user_id` with `ON DELETE CASCADE` from `"user"`.
 - Shared dictionary rows are never deleted through user actions. References from user data to dictionary rows use `ON DELETE RESTRICT`.
@@ -443,7 +472,8 @@ user_settings
   ui_locale            text  default 'en'   CHECK in ('en')         -- widened when UI locales ship
   translation_language text  default 'ru'   CHECK in ('ru','en','uk')
   timezone             text  null           -- IANA name; null until the client reports the browser zone;
-                                            -- treated as 'Europe/Warsaw' while null
+                                            -- treated as 'Europe/Warsaw' while null. New values must be
+                                            -- named zones; older stored offsets are still honoured (D-60)
   daily_new_limit      int   default 20     CHECK 0..200
   desired_retention    numeric(3,2) default 0.90 CHECK 0.70..0.97
   created_at, updated_at
@@ -563,79 +593,92 @@ The tag vocabulary in `tags` mirrors the categories of the NKJP/SGJP tagset (cas
 
 ### 7.4 Vocabulary
 
-> **Superseded in part by D-58 (approved 2026-12-20; migration `0003`, step 4.2).** Adds `lemma`, `pos`, `discriminator`, `form_key`, `form_tags`, and `version`; drops `translation_updated_at`; form uniqueness becomes `(user_id, lexeme_id, form_key)`; adds `UNIQUE (id, user_id)` for the cards' composite key. This section is rewritten when step 4.2 is implemented.
+Implemented in migration `0003` (step 4.2, D-54, D-58; `server/core/db/schema/vocabulary.ts`).
 
 ```text
 vocabulary_items
   id                     uuid PK
-  user_id                uuid FK
+  user_id                uuid FK -> "user" ON DELETE CASCADE
   kind                   text CHECK in ('lemma','form')
   lexeme_id              uuid FK -> lexemes ON DELETE RESTRICT
-  word_form_id           uuid null
-  front_text             text       -- what the card shows (lemma or form), copied at save time
-  translation            text       -- snapshot; CHECK length 1..300
+  word_form_id           uuid null  -- form items: the reading the user picked
+  front_text             text       -- what the card shows (lemma or form); 1..100
+  lemma, pos, discriminator  text   -- snapshot of the lexeme identity (same pos/discriminator rule as lexemes)
+  form_key               text null  -- form items: normalized spelling (same rule as other *_key columns)
+  form_tags              jsonb null -- form items: every known reading, an array of 1..16 tag objects
+  translation            text       -- snapshot; 1..300, not blank
   translation_language   text CHECK in ('ru','en','uk')
   translation_source     text CHECK in ('generated','edited')
-  translation_updated_at timestamptz -- also the optimistic-concurrency version for re-translation
   note                   text null (max 1000)
-  source_query           text null  -- what the user originally typed
+  source_query           text null  -- what the user originally typed (1..300)
+  version                int default 1 -- optimistic-concurrency token for edits and conversion
   archived_at            timestamptz null
   created_at, updated_at
+  UNIQUE (id, user_id)   -- target of the cards' composite key
   FOREIGN KEY (word_form_id, lexeme_id) REFERENCES word_forms (id, lexeme_id) ON DELETE RESTRICT
-  CHECK ((kind = 'lemma' AND word_form_id IS NULL) OR (kind = 'form' AND word_form_id IS NOT NULL))
-  UNIQUE (user_id, lexeme_id)    WHERE kind = 'lemma'
-  UNIQUE (user_id, word_form_id) WHERE kind = 'form'
+  CHECK lemma items have no word_form_id, form_key, form_tags; form items have all three
+  UNIQUE (user_id, lexeme_id)           WHERE kind = 'lemma'
+  UNIQUE (user_id, lexeme_id, form_key) WHERE kind = 'form'
   INDEX (user_id, created_at)
 ```
 
+- One form item per user, lexeme, and spelling: `psa` (genitive and accusative of `pies`) is one item, whichever reading's `word_form_id` it carries (D-54).
 - The composite FK (default `MATCH SIMPLE`, so it applies only when `word_form_id` is set) makes it impossible for a saved form to point at a form of a different lexeme.
 - `RESTRICT` means shared dictionary cleanup or merges can never delete user data. They must repoint it first (section 16).
 - The translation snapshot is the only source for the card's answer. Changing it requires a user action: an edit (`translation_source = 'edited'`), or a confirmed re-translation (section 6.6).
 
 ### 7.5 Review
 
-> **Superseded in part by D-52, D-53, and D-58 (approved 2026-12-20; migration `0003`, step 4.2).** `cards` gets `version`, `due_at`, `learning_step`, a composite key `(vocabulary_item_id, user_id)`, and `UNIQUE (id, user_id)`; `review_logs` gets `card_version`, `state_after`, the learning steps before and after, `desired_retention`, a composite key `(card_id, user_id)`, and `UNIQUE (card_id, card_version)`. FSRS-6 via `ts-fsrs` 6.0.1; recognition cards only. Fields the step 4.1 round-trip tests prove necessary are added before the migration. This section is rewritten when step 4.2 is implemented.
+Implemented in migration `0003` (step 4.2, D-52, D-53, D-55, D-58; `server/core/db/schema/review.ts`). The scheduling columns are exactly the stored card form `CardSchedule`, proven sufficient in step 4.1 and again through these columns in step 4.2 (R-29).
 
 ```text
 cards
   id                 uuid PK
-  user_id            uuid FK
-  vocabulary_item_id uuid FK ON DELETE CASCADE
+  user_id            uuid FK -> "user" ON DELETE CASCADE
+  vocabulary_item_id uuid
   card_type          text default 'recognition'  CHECK in ('recognition')  -- 'production' later (OD-05)
   state              smallint   -- FSRS: 0 New, 1 Learning, 2 Review, 3 Relearning
-  due                timestamptz
-  stability          double precision
-  difficulty         double precision
-  reps               int
-  lapses             int
-  learning_steps     int
-  last_review_at     timestamptz null
-  scheduler_version  text       -- e.g. 'ts-fsrs@6/FSRS-6'
+  due_at             timestamptz
+  stability          double precision  -- >= 0; 0 while new
+  difficulty         double precision  -- >= 0; 0 while new
+  reps, lapses       int >= 0
+  learning_step      int >= 0
+  last_review_at     timestamptz null  -- CHECK: null exactly while state = 0
+  scheduler_version  text       -- the Scheduler's version string (D-52)
+  version            int default 1  -- +1 per review and per archive/unarchive state change (D-55, AC-3)
   suspended_at       timestamptz null  -- set and cleared together with vocabulary_items.archived_at
   created_at, updated_at
+  FOREIGN KEY (vocabulary_item_id, user_id) REFERENCES vocabulary_items (id, user_id) ON DELETE CASCADE
+  UNIQUE (id, user_id)   -- target of the logs' composite key
   UNIQUE (vocabulary_item_id, card_type)
-  INDEX (user_id, due) WHERE suspended_at IS NULL
+  INDEX (user_id, due_at) WHERE suspended_at IS NULL
 
 review_logs                     -- append-only
   id                 uuid PK
-  user_id            uuid FK
-  card_id            uuid FK ON DELETE CASCADE
-  client_review_id   uuid
+  user_id            uuid FK -> "user" ON DELETE CASCADE
+  card_id            uuid
+  client_review_id   uuid       -- idempotency key generated by the client
+  card_version       int        -- the card version the review was made on
   rating             smallint   -- 1 Again, 2 Hard, 3 Good, 4 Easy
-  state_before       smallint
-  due_before         timestamptz
-  stability_before   double precision null
-  difficulty_before  double precision null
-  stability_after    double precision
-  difficulty_after   double precision
-  due_after          timestamptz
+  state_before       smallint   -- 0..3
+  state_after        smallint   -- 1..3
+  due_before, due_after                    timestamptz
+  stability_before, stability_after        double precision
+  difficulty_before, difficulty_after      double precision
+  learning_step_before, learning_step_after int
+  desired_retention  numeric(3,2)  -- 0.70..0.97, as used for this review
   reviewed_at        timestamptz
   duration_ms        int null
   scheduler_version  text
+  FOREIGN KEY (card_id, user_id) REFERENCES cards (id, user_id) ON DELETE CASCADE
   UNIQUE (user_id, client_review_id)
+  UNIQUE (card_id, card_version)   -- one review per card state, even from two tabs
   INDEX (user_id, reviewed_at)
   INDEX (card_id, reviewed_at)
 ```
+
+- The composite keys tie every card and log to the owner of its parent; a mismatched `user_id` is rejected by the database (D-58).
+- Deleting an item deletes its card and logs; deleting a user deletes all three. Neither touches the shared dictionary.
 
 The review log keeps enough detail to (a) compute statistics, (b) run the FSRS optimizer later on real history, and (c) rebuild card state if the scheduler version changes. ts-fsrs v6 removed `elapsed_days` from cards and logs. Elapsed time is derived from `reviewed_at` timestamps, which this schema keeps. Editing or re-translating an item never resets its card.
 
@@ -1047,8 +1090,8 @@ The coming Nitro v3 / h3 v2 upgrade affects the same thin layer (handlers, `toWe
 | Domain and use cases | Vitest | Pure logic, `normalize()`, `tag_key` builder, discriminator derivation, use cases with in-memory fakes, scheduler wrapper with a fixed `Clock`, queue ordering | None |
 | Repositories and gateway | Vitest (integration project) | Drizzle repositories, migrations, all constraints (composite FK, partial unique indexes, CHECKs), quota transactions, cache races | Docker Postgres (separate `*_test` database, migrated before the run, truncated between tests) |
 | Auth | Vitest (integration) | Allowlist hooks, session revocation, origin check | Docker Postgres; Better Auth driven through `auth.handler` and `auth.api` with a stubbed Google provider/profile |
-| HTTP handlers | Playwright `request` against the e2e build (`tests/e2e/api.spec.ts`, `dictionary-api.spec.ts`) | Auth required, validation errors, 404-not-403, origin check, contract shapes | Docker Postgres, fake LLM |
-| End-to-end | Playwright | Critical flows on desktop and a mobile viewport, plus 360 px checks: settings, search, details, reports, usage, quota message (implemented); save → review and re-translation (later phases) | Docker Postgres, fake LLM, test-only session seeding |
+| HTTP handlers | Playwright `request` against the e2e build (`tests/e2e/api.spec.ts`, `dictionary-api.spec.ts`, `vocabulary-review-api.spec.ts`) | Auth required, validation errors, 404-not-403, origin check, contract shapes | Docker Postgres, fake LLM |
+| End-to-end | Playwright | Critical flows on desktop and a mobile viewport, plus 360 px checks: settings, search, details, reports, usage, quota message, save, managing items, re-translation, review, and the dashboard | Docker Postgres, fake LLM, test-only session seeding |
 | Operator SQL | Vitest (integration) | Every block of `docs/operations.sql` is executed (`tests/integration/operations-sql.test.ts`) | Docker Postgres |
 
 Required scenario tests (also listed in [AGENTS.md](../AGENTS.md) section 5):
@@ -1076,7 +1119,7 @@ Other rules:
 - **Fake LLM**: `LLM_PROVIDER=fake` (the default; refused in production) selects the fake provider (`llm/infrastructure/fake-provider.ts`), which serves the reviewed fixtures for their exact requests and schema-valid `[fake] …` placeholders for anything else, under `fake:<model>` ids. Delays, timeouts, invalid output, and provider errors are simulated by stub providers passed to `createLlmModule` in tests. Tests and CI never call OpenAI.
 - **Destructive test setup** (`TRUNCATE` in `tests/support/reset-database.ts`, the E2E global setup, and the live evaluation's reset) first checks the configured URL (an approved host, a `*_test` name, different from `DATABASE_URL`) **and** the live connection (`SELECT current_database()` must be that `*_test` database); a connection to any other database is refused before anything runs (`tests/integration/test-database-guard.test.ts`). Approved hosts are loopback (`localhost`, `127.0.0.1`, `[::1]`) plus hosts named exactly in `TEST_DATABASE_ALLOWED_HOSTS` (e.g. a CI service container), with no wildcards (D-50).
 - **LLM evaluation** (`tests/eval/`, D-50): every call goes through `createLlmModule` → `LlmGateway` as a system job (`user_id NULL`), so it is reserved, budget-checked (the stage cap is the run's global budget), settled, and recorded in `llm_usage`. The llm module exports no constructor for a real provider. Offline tests use the real gateway with a stub or fake provider and an in-memory ledger; paid stages require `LLM_EVAL_LIVE=<stage>`, run on the reset `*_test` database, and are owner-run only.
-- **E2E never reaches a paid provider (D-47)**: `playwright.config.ts` loads the developer's `.env`, and Playwright starts the web server with `{ ...process.env, ...webServer.env }`. The web server env is therefore built by `tests/support/e2e-server-env.ts`: it pins `LLM_PROVIDER=fake` and the D-27 limits and removes every `OPENAI_*` variable. Config load fails (`assertSafeE2eServerEnv`) unless the effective server env passes the check. Second layer: the server refuses to start when `E2E_AUTH_BYPASS=true` with a provider other than `fake` or with `OPENAI_API_KEY` set (`config.ts`). Regression test: `tests/support/e2e-server-env.test.ts` (synthetic keys only). E2E global setup truncates the LLM and dictionary tables of the `_test` database before each run.
+- **E2E never reaches a paid provider (D-47)**: `playwright.config.ts` loads the developer's `.env`, and Playwright starts the web server with `{ ...process.env, ...webServer.env }`. The web server env is therefore built by `tests/support/e2e-server-env.ts`: it pins `LLM_PROVIDER=fake` and the D-27 limits and removes every `OPENAI_*` variable. Config load fails (`assertSafeE2eServerEnv`) unless the effective server env passes the check. Second layer: the server refuses to start when `E2E_AUTH_BYPASS=true` with a provider other than `fake` or with `OPENAI_API_KEY` set (`config.ts`). Regression test: `tests/support/e2e-server-env.test.ts` (synthetic keys only). E2E global setup truncates the LLM, dictionary, and vocabulary/review tables of the `_test` database before each run, without `CASCADE`, so an unlisted new table fails loudly (D-58). **Detection layer (D-61):** E2E global setup checks `llm_usage` for any model without the `fake:` prefix *before* that reset, and a global teardown checks again after every run, also when tests failed; either fails the run and names the models. Both connect only through the guarded test database. Some integration tests seed real model names on purpose, so the integration project's global teardown empties the test database at the end of every run.
 - **Auth in E2E**: Google OAuth can't be automated reliably. In `NODE_ENV=test` with `E2E_AUTH_BYPASS=true` (both required, and refused in production builds by a startup check), a test-only route creates a user + session directly through Better Auth's internal adapter and sets the cookie. The real OAuth flow is checked manually before releases.
 - **Time**: the `Clock` port is injected everywhere scheduling or quotas depend on time.
 
@@ -1100,7 +1143,7 @@ Implemented as reviewed, parameterized SQL in `docs/operations.sql` (psql variab
 | --- | --- | --- |
 | Invite a user | `invite-user` | Insert the lowercased email into `allowed_emails` (or add it to `ALLOWED_EMAILS` and restart). |
 | Remove a user's access | `remove-access`, `list-sessions` | Delete from `allowed_emails`, **then** delete the user's rows from `session`. Their data stays until account deletion. |
-| Delete an account | `delete-account` | Delete the `user` row. Cascades remove sessions, accounts, settings, and reports (later also vocabulary, cards, logs). `llm_usage.user_id` is set to null. |
+| Delete an account | `delete-account` | Delete the `user` row. Cascades remove sessions, accounts, settings, reports, and saved vocabulary with its cards and review logs; the shared dictionary stays. `llm_usage.user_id` is set to null. |
 | Find reported content | `open-reports`, `close-report` | List open reports with their targets; after handling, close one by id (`resolved` or `dismissed`). |
 | Invalidate a bad analysis | `inspect-analysis`, `invalidate-analysis` | Tombstone + revision increment on the form's active `morph_lookups` rows (plan R2-3, C-3). The next search regenerates under the new revision; old cached outputs can't return. Only active rows are touched, so a repeat changes nothing. |
 | Invalidate a bad translation | `inspect-translations`, `invalidate-translation` | Tombstone + revision increment on one `(lexeme, language)` row. Only a refill generated for the new revision can replace it; cached lookup outputs can't revive it. |

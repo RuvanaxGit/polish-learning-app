@@ -4,3 +4,5 @@ export * from './auth';
 export * from './identity';
 export * from './dictionary';
 export * from './llm';
+export * from './vocabulary';
+export * from './review';

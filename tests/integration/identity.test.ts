@@ -99,11 +99,25 @@ describe('user settings', () => {
     [{ translationLanguage: 'de' }],
     [{ uiLocale: 'ru' }],
     [{ timezone: 'Mars/Olympus_Mons' }],
+    [{ timezone: '+02:00' }],
+    [{ timezone: '-05:30' }],
     [{}],
     [{ dailyNewLimit: 10, userId: 'someone-else' }],
   ])('rejects invalid input %j before touching the database', async (input) => {
     const userId = await createUser('alice@example.com');
     await expect(container.identity.updateSettings(userId, input)).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it.each(['+02:00', 'Mars/Olympus_Mons'])('keeps a stored time zone it would now refuse (%s) instead of replacing it (D-60)', async (stored) => {
+    const userId = await createUser('alice@example.com');
+    await container.identity.getSettings(userId);
+    await container.db.execute(sql`UPDATE user_settings SET timezone = ${stored} WHERE user_id = ${userId}`);
+
+    expect(await container.identity.getSettings(userId)).toMatchObject({ timezone: stored, effectiveTimezone: stored });
+    // Saving other settings leaves it alone.
+    expect(await container.identity.updateSettings(userId, { dailyNewLimit: 5 })).toMatchObject({ timezone: stored, effectiveTimezone: stored });
+    // A named zone replaces it only when the user saves one.
+    expect(await container.identity.updateSettings(userId, { timezone: 'Europe/Kiev' })).toMatchObject({ timezone: 'Europe/Kiev', effectiveTimezone: 'Europe/Kiev' });
   });
 
   it('enforces the same ranges with CHECK constraints', async () => {

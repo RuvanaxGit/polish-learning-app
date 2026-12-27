@@ -139,8 +139,9 @@
 
           <DictionaryLexemeResult
             v-for="group in groupAnalyses(state.response.analyses)"
-            :key="group.lexeme.id"
+            :key="`${state.query}:${group.lexeme.id}`"
             :group="group"
+            :source-query="state.response.query.normalized"
           />
         </template>
       </template>

@@ -66,8 +66,9 @@ test.describe('search', () => {
     await expect(page.getByTestId('search-input')).toHaveValue('psa');
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Search', exact: true })).toHaveAttribute('aria-current', 'page');
 
-    // Not built yet, so not rendered (D-20, Phase 4): no save, audio, or confidence.
-    await expect(page.getByRole('button', { name: /save|audio|listen|pronounc/i })).toHaveCount(0);
+    // Saving is built (step 4.7, covered in vocabulary.spec.ts); audio and confidence are not rendered (D-20, D-48).
+    await expect(card.getByTestId('save-submit')).toHaveText('Save lemma');
+    await expect(page.getByRole('button', { name: /audio|listen|pronounc/i })).toHaveCount(0);
     await expect(page.getByText(/confidence/i)).toHaveCount(0);
 
     await page.waitForLoadState('networkidle');

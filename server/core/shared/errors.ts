@@ -21,6 +21,33 @@ export class NotFoundError extends DomainError {
   readonly code = 'not_found';
 }
 
+/**
+ * The approved conflict codes (D-54, D-55, D-56, D-60). Each is a `409` whose
+ * code tells the client what to refresh or ask; the set is closed so a typo
+ * cannot invent a new client-visible code.
+ */
+export type ConflictCode
+  = | 'timezone_unsupported'
+    | 'translation_language_changed'
+    | 'item_changed'
+    | 'proposal_changed'
+    | 'overwrite_confirmation_required'
+    | 'already_in_language'
+    | 'review_id_reused'
+    | 'card_changed'
+    | 'card_suspended'
+    | 'card_not_due'
+    | 'new_limit_reached';
+
+/** The request conflicts with the current state (409). The message is sent to the client: keep it generic. */
+export class ConflictError extends DomainError {
+  override readonly name = 'ConflictError';
+
+  constructor(readonly code: ConflictCode, message: string) {
+    super(message);
+  }
+}
+
 /** Quota buckets a user can exhaust (D-27). The token cap is reported in the bucket of the refused request. */
 export type QuotaBucket = 'lookup' | 'details';
 

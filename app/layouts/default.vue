@@ -23,7 +23,7 @@
             :variant="isActive(link) ? 'soft' : 'ghost'"
             color="neutral"
           >
-            <span class="hidden sm:inline">{{ link.label }}</span>
+            <span class="hidden md:inline">{{ link.label }}</span>
           </UButton>
         </nav>
         <UButton
@@ -36,7 +36,7 @@
           data-testid="sign-out"
           @click="onSignOut"
         >
-          <span class="hidden sm:inline">{{ t.nav.signOut }}</span>
+          <span class="hidden md:inline">{{ t.nav.signOut }}</span>
         </UButton>
       </div>
     </header>
@@ -57,6 +57,8 @@ const links = [
   { label: t.nav.dashboard, icon: 'i-lucide-layout-dashboard', to: '/', section: [] },
   // Dictionary entries are reached from search results, so they belong to the Search section.
   { label: t.nav.search, icon: 'i-lucide-search', to: '/search', section: ['/dictionary/'] },
+  { label: t.nav.vocabulary, icon: 'i-lucide-bookmark', to: '/vocabulary', section: ['/vocabulary/'] },
+  { label: t.nav.review, icon: 'i-lucide-layers', to: '/review', section: [] },
   { label: t.nav.settings, icon: 'i-lucide-settings', to: '/settings', section: [] },
 ];
 

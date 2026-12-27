@@ -20,7 +20,8 @@ type Env = Readonly<Record<string, string | undefined>>;
  * Runs against the *_test database: its LLM and dictionary tables are reset
  * first (live-connection identity check), so the cache is cold and every
  * planned call is made. The run's ledger rows stay until the next test run
- * resets the database; report.json is the durable record.
+ * resets the database; report.json is the durable record. E2E refuses to start
+ * while they are there (D-61): run the integration tests first.
  */
 export async function runLiveStage(config: EvalConfig, env: Env = process.env): Promise<Readonly<{ report: StageReport; directory: string }>> {
   if (!isStageAuthorized(config.stage, env)) {

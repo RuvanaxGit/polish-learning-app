@@ -255,6 +255,36 @@ export function createDrizzleDictionaryRepository(db: Database): DictionaryRepos
       return row !== undefined;
     },
 
+    async findFormReadings(wordFormId, lexemeId) {
+      if (!UUID.test(wordFormId) || !UUID.test(lexemeId)) {
+        return null;
+      }
+      const [picked] = await db.select({ id: wordForms.id, form: wordForms.form, formKey: wordForms.formKey }).from(wordForms)
+        .where(and(eq(wordForms.id, wordFormId), eq(wordForms.lexemeId, lexemeId)))
+        .limit(1);
+      if (!picked) {
+        return null;
+      }
+      const rows = await db.select({ tags: wordForms.tags }).from(wordForms)
+        .where(and(eq(wordForms.lexemeId, lexemeId), eq(wordForms.formKey, picked.formKey)))
+        .orderBy(wordForms.tagKey);
+      return { ...picked, readings: rows.map(row => grammaticalTagsSchema.parse(row.tags)) };
+    },
+
+    async findTranslation(lexemeId, language) {
+      if (!UUID.test(lexemeId)) {
+        return { text: null, revision: 0 };
+      }
+      const [row] = await db.select({ text: lexemeTranslations.shortTranslation, revision: lexemeTranslations.revision, invalidatedAt: lexemeTranslations.invalidatedAt })
+        .from(lexemeTranslations)
+        .where(and(eq(lexemeTranslations.lexemeId, lexemeId), eq(lexemeTranslations.language, language)))
+        .limit(1);
+      if (!row) {
+        return { text: null, revision: 0 };
+      }
+      return { text: row.invalidatedAt === null ? row.text : null, revision: row.revision };
+    },
+
     async invalidateLookup(formKey, provider, providerVersion) {
       const [row] = await db.update(morphLookups)
         .set({ invalidatedAt: sql`now()`, revision: sql`${morphLookups.revision} + 1`, updatedAt: sql`now()` })

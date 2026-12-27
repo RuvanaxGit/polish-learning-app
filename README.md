@@ -2,7 +2,7 @@
 
 A responsive web app for learning Polish vocabulary. Look up words and inflected forms, get short translations and detailed explanations in your language (Russian, Ukrainian, or English), save the dictionary form or the exact form you met, and review with FSRS spaced repetition.
 
-> **Status: implementation. Phase 3 (dictionary and LLM) is done; Phase 4 (saved vocabulary and FSRS review) is planned and approved, built step by step.** Google sign-in with an invite allowlist, settings, and the dictionary work: search with grammatical analyses and short translations, details (meanings, examples, forms), problem reports, and today's AI usage in Settings, all through a cached, quota-checked LLM gateway. Saving words and review come in Phase 4, statistics in Phase 5. See [docs/PRD.md](docs/PRD.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+> **Status: implementation. Phases 1–3 are done; Phase 4 (saved vocabulary and FSRS review) is implemented and awaits the owner's closeout review.** Google sign-in with an invite allowlist, settings, and the dictionary work: search with grammatical analyses and short translations, details (meanings, examples, forms), problem reports, and today's AI usage in Settings, all through a cached, quota-checked LLM gateway. Learners can save a dictionary form, an inflected form, or both, manage saved words (search, edit, notes, translation conversion, archive, delete), review them daily with FSRS, and see today's counts and a word search on the dashboard. Statistics come in Phase 5. See [docs/PRD.md](docs/PRD.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Stack
 
@@ -10,7 +10,7 @@ A responsive web app for learning Polish vocabulary. Look up words and inflected
 - **Nuxt UI 4** + **Tailwind CSS 4**
 - **PostgreSQL 18** via **Docker Compose** (local), **Drizzle ORM** (`node-postgres`)
 - **Better Auth** with Google OAuth
-- **Zod** for validation; **ts-fsrs** for scheduling *(planned)*
+- **Zod** for validation; **ts-fsrs** 6.0.1 (FSRS-6) for scheduling
 - **OpenAI** (server-side only, through the LLM gateway) for morphology, translations, and details. Development and all tests use a deterministic **fake provider** with no key and no cost
 - **Vitest** and **Playwright** for tests
 - **pnpm 12** as the package manager
@@ -28,7 +28,7 @@ Architecture: a modular monolith with framework-independent business logic in `s
 
 ## Prerequisites
 
-- **Node.js 26 LTS** (see `.node-version`; ts-fsrs v6 requires Node ≥ 24).
+- **Node.js 26 LTS** (see `.node-version`; ts-fsrs v6 requires Node ≥ 24, and local days use the native `Temporal` of Node 26: the server refuses to start without it).
 - **pnpm 12.** Node 26 no longer ships Corepack, so install pnpm yourself, for example `npm install -g pnpm@12.18.0` (the exact version is pinned in `package.json` → `packageManager`). Alternatively prefix every command with `npx pnpm@12.18.0`.
 - **Docker** with Docker Compose v2 (Docker Desktop on Windows/macOS). Docker Desktop must be running.
 - A **Google Cloud** project for OAuth credentials (see below).

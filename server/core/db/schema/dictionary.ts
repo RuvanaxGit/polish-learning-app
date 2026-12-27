@@ -34,8 +34,13 @@ import { llmCache } from './llm';
  * The database cannot run normalize() itself; these checks reject keys that
  * no correct writer can produce.
  */
-function normalizedKey(column: AnyPgColumn): SQL {
+export function normalizedKey(column: AnyPgColumn): SQL {
   return sql`${column} <> '' AND ${column} IS NFC NORMALIZED AND ${column} = lower(${column}) AND ${column} = btrim(${column}) AND ${column} !~ '\\s\\s' AND char_length(${column}) <= 100`;
+}
+
+/** Part of speech and its discriminator, as for lexemes (also used by vocabulary snapshots). */
+export function posDiscriminator(pos: AnyPgColumn, discriminator: AnyPgColumn): SQL {
+  return sql`(${pos} = 'noun' AND ${discriminator} IN ('m1', 'm2', 'm3', 'f', 'n', 'pt')) OR (${pos} = 'verb' AND ${discriminator} IN ('impf', 'pf', 'biasp')) OR (${pos} IN ('adj', 'adv', 'pron', 'num', 'prep', 'conj', 'part', 'interj', 'phrase') AND ${discriminator} = '')`;
 }
 
 const SOURCES = sql`('llm', 'dictionary', 'user')`;

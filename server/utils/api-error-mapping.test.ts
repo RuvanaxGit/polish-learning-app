@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apiErrorSchema } from '../../shared/contracts/errors';
-import { DomainError, LlmFailedError, LlmUnavailableError, NotFoundError, QuotaExceededError, ValidationError } from '../core/shared/errors';
+import { ConflictError, DomainError, LlmFailedError, LlmUnavailableError, NotFoundError, QuotaExceededError, ValidationError } from '../core/shared/errors';
 import { HttpFailure, toApiErrorResponse } from './api-error-mapping';
 
 describe('toApiErrorResponse', () => {
@@ -61,6 +61,14 @@ describe('toApiErrorResponse', () => {
     expect(JSON.stringify(response)).not.toContain('upstream');
   });
 
+  it('maps conflicts to 409 with their code', () => {
+    expect(toApiErrorResponse(new ConflictError('timezone_unsupported', 'Choose a supported time zone in Settings'))).toEqual({
+      status: 409,
+      body: { error: { code: 'timezone_unsupported', message: 'Choose a supported time zone in Settings' } },
+    });
+    expect(toApiErrorResponse(new ConflictError('card_changed', 'This card changed. Refresh to continue.')).status).toBe(409);
+  });
+
   it('keeps the generic 400 mapping for other domain errors', () => {
     class ConflictLikeError extends DomainError {
       override readonly name = 'ConflictLikeError';
@@ -74,6 +82,7 @@ describe('toApiErrorResponse', () => {
       new HttpFailure(401, 'unauthenticated', 'Authentication required'),
       new ValidationError('Invalid', [{ path: 'x', message: 'y' }]),
       new NotFoundError('x'),
+      new ConflictError('card_changed', 'Changed'),
       new QuotaExceededError('lookup', new Date('2026-11-21T00:00:00Z')),
       new LlmUnavailableError('budget'),
       new LlmFailedError(),

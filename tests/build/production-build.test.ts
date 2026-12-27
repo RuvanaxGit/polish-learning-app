@@ -91,6 +91,28 @@ describe('production build', () => {
     expect(response.headers.getSetCookie()).toEqual([]);
   });
 
+  // Phase 4 step 4.1 (D-52, D-59, AC-4): the built server itself, not only the
+  // test runner, loads the FSRS-6 model and runs on native Temporal.
+  it('loads the FSRS-6 scheduler and native Temporal at startup', async () => {
+    const port = 3600 + Math.floor(Math.random() * 90);
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const child = startServer({ ...productionEnv, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: String(port), BETTER_AUTH_URL: baseUrl });
+    let output = '';
+    child.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    child.stderr?.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    await waitForHealth(baseUrl);
+
+    const scheduler = '[review] FSRS scheduler loaded: ts-fsrs@6.0.1;FSRS-6;weights=fsrs6-default;learning=1m,10m;relearning=10m;graduating=1d;max=36500d;fuzz=off;model-override=off;short-term=on;days=utc-calendar';
+    for (let attempt = 0; attempt < 100 && !output.includes(scheduler); attempt++) {
+      await new Promise(done => setTimeout(done, 100));
+    }
+
+    expect(output).toContain(scheduler);
+    expect(output).toMatch(/\[time\] local days use native Temporal \(time zone data 20\d\d[a-z]\)/);
+    expect(output).not.toContain('failed to load');
+    expect(child.exitCode).toBeNull();
+  });
+
   it('refuses to start with E2E_AUTH_BYPASS=true under NODE_ENV=production', async () => {
     const port = 3700 + Math.floor(Math.random() * 200);
     const child = startServer({ ...productionEnv, NODE_ENV: 'production', E2E_AUTH_BYPASS: 'true', HOST: '127.0.0.1', PORT: String(port), BETTER_AUTH_URL: `http://127.0.0.1:${port}` });

@@ -41,6 +41,8 @@ function setup(options: Readonly<{ reads: LookupRead[]; lookup?: () => Promise<G
     findLexeme: async id => (id === pies.id ? pies : null),
     wordFormExists: async id => id === WORD_FORM_ID,
     translationExists: async (lexemeId, language) => lexemeId === pies.id && language === 'ru',
+    findFormReadings: async () => null,
+    findTranslation: async () => ({ text: null, revision: 0 }),
     invalidateLookup: async () => 1,
     invalidateTranslation: async () => 1,
   };

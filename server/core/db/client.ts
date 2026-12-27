@@ -5,6 +5,12 @@ import * as schema from './schema/index';
 
 export type Database = NodePgDatabase<typeof schema>;
 
+/**
+ * An open transaction. Passed between modules only by the vocabulary
+ * UnitOfWork to review's transaction-bound card functions (D-57).
+ */
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
 export type DatabaseClient = Readonly<{
   db: Database;
   close: () => Promise<void>;

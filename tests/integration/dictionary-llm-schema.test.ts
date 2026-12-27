@@ -89,9 +89,10 @@ describe('migration 0002: scope', () => {
   it('adds exactly the approved tables next to the existing ones', async () => {
     const result = await db.execute<{ table_name: string }>(sql`
       SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name`);
+    // Includes the three tables of migration 0003 (D-58), which runs after 0002 in the test database.
     expect(result.rows.map(row => row.table_name)).toEqual([
-      'account', 'allowed_emails', 'content_reports', 'lexeme_translations', 'lexemes', 'llm_cache', 'llm_usage',
-      'morph_lookup_results', 'morph_lookups', 'session', 'user', 'user_settings', 'verification', 'word_forms',
+      'account', 'allowed_emails', 'cards', 'content_reports', 'lexeme_translations', 'lexemes', 'llm_cache', 'llm_usage',
+      'morph_lookup_results', 'morph_lookups', 'review_logs', 'session', 'user', 'user_settings', 'verification', 'vocabulary_items', 'word_forms',
     ]);
   });
 

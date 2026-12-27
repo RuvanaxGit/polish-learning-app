@@ -30,6 +30,11 @@ const dbPatterns = [{ group: ['drizzle-orm/*'], message: 'Only server/core/db an
 const openaiPaths = [{ name: 'openai', message: 'Only server/core/modules/llm/infrastructure may import the openai SDK.' }];
 const openaiPatterns = [{ group: ['openai/*'], message: 'Only server/core/modules/llm/infrastructure may import the openai SDK.' }];
 
+// The scheduling library stays behind the review module's Scheduler port (D-52).
+// Restricted everywhere by default; only review/infrastructure opts out.
+const fsrsPaths = [{ name: 'ts-fsrs', message: 'Only server/core/modules/review/infrastructure may import ts-fsrs (Scheduler port).' }];
+const fsrsPatterns = [{ group: ['ts-fsrs/*', '@open-spaced-repetition/*'], message: 'Only server/core/modules/review/infrastructure may import ts-fsrs (Scheduler port).' }];
+
 const crossModulePatterns = [
   {
     regex: '(^|/)modules/[^/]+/(domain|application|infrastructure)(/|$)',
@@ -44,8 +49,22 @@ const insideModulePatterns = [
   },
 ];
 
+// Vocabulary reads review's tables in one documented, select-only file (D-57 item 6).
+const vocabularyCardsFile = 'server/core/modules/vocabulary/infrastructure/card-read-queries.ts';
+const reviewTablePatterns = [
+  {
+    regex: '(^|/)db/schema/review$',
+    message: `Vocabulary reads review's tables only in ${vocabularyCardsFile} (D-57).`,
+  },
+  {
+    regex: '(^|/)db/schema(/index)?$',
+    importNames: ['cards', 'reviewLogs'],
+    message: `Vocabulary reads review's tables only in ${vocabularyCardsFile} (D-57).`,
+  },
+];
+
 /**
- * @param {{ framework?: boolean, db?: boolean, openai?: boolean, insideModule?: boolean }} restrict
+ * @param {{ framework?: boolean, db?: boolean, openai?: boolean, insideModule?: boolean, allowFsrs?: boolean, noReviewTables?: boolean }} restrict
  * @returns {import('eslint').Linter.RuleEntry}
  */
 function restrictedImports(restrict) {
@@ -54,13 +73,16 @@ function restrictedImports(restrict) {
       ...(restrict.framework ? frameworkPaths : []),
       ...(restrict.db ? dbPaths : []),
       ...(restrict.openai ? openaiPaths : []),
+      ...(restrict.allowFsrs ? [] : fsrsPaths),
     ],
     patterns: [
       ...(restrict.framework ? frameworkPatterns : []),
       ...(restrict.db ? dbPatterns : []),
       ...(restrict.openai ? openaiPatterns : []),
+      ...(restrict.allowFsrs ? [] : fsrsPatterns),
       ...crossModulePatterns,
       ...(restrict.insideModule ? insideModulePatterns : []),
+      ...(restrict.noReviewTables ? reviewTablePatterns : []),
     ],
   }];
 }
@@ -69,9 +91,15 @@ const noDefaultExport = {
   selector: 'ExportDefaultDeclaration',
   message: 'Use named exports (AGENTS.md section 3).',
 };
+// Temporal.Now is a second wall clock (D-59): blocked in all server/core and shared code.
+const noTemporalNow = {
+  selector: 'MemberExpression[object.name=\'Temporal\'][property.name=\'Now\']',
+  message: 'Use the injected Clock port, not Temporal.Now.',
+};
 const noWallClock = [
   { selector: 'NewExpression[callee.name=\'Date\'][arguments.length=0]', message: 'Use the injected Clock port.' },
   { selector: 'CallExpression[callee.object.name=\'Date\'][callee.property.name=\'now\']', message: 'Use the injected Clock port.' },
+  noTemporalNow,
 ];
 
 const testFiles = ['**/*.test.ts', '**/*.spec.ts', 'tests/**'];
@@ -97,7 +125,7 @@ export default withNuxt(
   {
     files: ['server/core/**/*.ts', 'shared/**/*.ts'],
     rules: {
-      'no-restricted-syntax': ['error', noDefaultExport],
+      'no-restricted-syntax': ['error', noDefaultExport, noTemporalNow],
     },
   },
   {
@@ -125,6 +153,20 @@ export default withNuxt(
   {
     files: ['server/core/modules/llm/infrastructure/**/*.ts'],
     rules: { 'no-restricted-imports': restrictedImports({ framework: true, insideModule: true }) },
+  },
+  {
+    files: ['server/core/modules/review/infrastructure/**/*.ts'],
+    rules: { 'no-restricted-imports': restrictedImports({ framework: true, openai: true, insideModule: true, allowFsrs: true }) },
+  },
+  {
+    files: ['server/core/modules/vocabulary/**/*.ts'],
+    ignores: ['server/core/modules/vocabulary/infrastructure/**', '**/*.test.ts'],
+    rules: { 'no-restricted-imports': restrictedImports({ framework: true, db: true, openai: true, insideModule: true, noReviewTables: true }) },
+  },
+  {
+    files: ['server/core/modules/vocabulary/infrastructure/**/*.ts'],
+    ignores: [vocabularyCardsFile, '**/*.test.ts'],
+    rules: { 'no-restricted-imports': restrictedImports({ framework: true, openai: true, insideModule: true, noReviewTables: true }) },
   },
   {
     // Integration/E2E tests and tooling may talk to the database directly

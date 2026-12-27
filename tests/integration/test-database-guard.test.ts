@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDatabaseClient } from '../../server/core/db/client';
-import { assertConnectedToTestDatabase, resetDatabase, resetLlmAndDictionaryTables } from '../support/reset-database';
+import { assertConnectedToTestDatabase, assertOnlyFakeModelUsage, resetDatabase, resetLlmAndDictionaryTables } from '../support/reset-database';
 import { requireTestDatabaseUrl } from '../support/test-database';
 
 // Destructive test setup checks the LIVE connection before truncating
@@ -29,6 +29,8 @@ describe('destructive test setup', () => {
   it('refuses to truncate through a connection to another database', async () => {
     await expect(resetDatabase(otherClient.db)).rejects.toThrow(/Refusing to modify database "postgres"/);
     await expect(resetLlmAndDictionaryTables(otherClient.db)).rejects.toThrow(/Refusing to modify database "postgres"/);
+    // The E2E ledger check (D-61) reads only the guarded test database too.
+    await expect(assertOnlyFakeModelUsage(otherClient.db)).rejects.toThrow(/Refusing to modify database "postgres"/);
     // Nothing ran there: the check happens before any TRUNCATE.
     const result = await otherClient.db.execute<{ name: string }>(sql`SELECT current_database() AS name`);
     expect(result.rows[0]?.name).toBe('postgres');

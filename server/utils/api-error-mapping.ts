@@ -1,5 +1,5 @@
 import type { ApiError } from '../../shared/contracts/errors';
-import { DomainError, LlmFailedError, LlmUnavailableError, NotFoundError, QuotaExceededError, ValidationError } from '../core/shared/errors';
+import { ConflictError, DomainError, LlmFailedError, LlmUnavailableError, NotFoundError, QuotaExceededError, ValidationError } from '../core/shared/errors';
 
 /** An HTTP-level failure raised by the Nitro layer itself (auth, body parsing). */
 export class HttpFailure extends Error {
@@ -26,6 +26,9 @@ export function toApiErrorResponse(error: unknown): ApiErrorResponse {
   }
   if (error instanceof NotFoundError) {
     return { status: 404, body: { error: { code: error.code, message: 'Not found' } } };
+  }
+  if (error instanceof ConflictError) {
+    return { status: 409, body: { error: { code: error.code, message: error.message } } };
   }
   // LLM errors use fixed client messages: internal reasons (kill switch vs.
   // budget, provider failure kind) never reach the client.

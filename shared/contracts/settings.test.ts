@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidTimeZone, updateSettingsRequestSchema } from './settings';
+import { isNamedTimeZone, isOffsetTimeZone, isValidTimeZone, updateSettingsRequestSchema } from './settings';
 
 describe('updateSettingsRequestSchema', () => {
   it.each([
@@ -43,5 +43,35 @@ describe('isValidTimeZone', () => {
     expect(isValidTimeZone('Europe/Kyiv')).toBe(true);
     expect(isValidTimeZone('America/Argentina/Buenos_Aires')).toBe(true);
     expect(isValidTimeZone('Europe/Atlantis')).toBe(false);
+  });
+
+  it('still resolves offsets, which values stored before D-60 may hold', () => {
+    expect(isValidTimeZone('+02:00')).toBe(true);
+    expect(isValidTimeZone('-05:30')).toBe(true);
+  });
+});
+
+describe('time zone contract (D-60)', () => {
+  it.each(['+02:00', '-05:30', '+0200', '+02', '-00:00', '+00:00'])('refuses to save the offset %s, with a message asking for a named zone', (timezone) => {
+    const result = updateSettingsRequestSchema.safeParse({ timezone });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([expect.objectContaining({ path: ['timezone'], message: expect.stringContaining('named time zone') })]);
+  });
+
+  it.each(['Europe/Kiev', 'US/Eastern', 'europe/warsaw', 'Etc/GMT+2', 'GMT'])('accepts the old or alternative name %s', (timezone) => {
+    expect(updateSettingsRequestSchema.safeParse({ timezone }).success).toBe(true);
+  });
+
+  it.each(['Mars/Olympus', ' Europe/Warsaw', 'Z', '+02:00:00'])('rejects %j', (timezone) => {
+    expect(updateSettingsRequestSchema.safeParse({ timezone }).success).toBe(false);
+  });
+
+  it('reports only named zones from the browser', () => {
+    expect(isNamedTimeZone('Europe/Warsaw')).toBe(true);
+    expect(isNamedTimeZone('Europe/Kiev')).toBe(true);
+    expect(isNamedTimeZone('+02:00')).toBe(false);
+    expect(isNamedTimeZone('Not/AZone')).toBe(false);
+    expect(isOffsetTimeZone('-05:30')).toBe(true);
+    expect(isOffsetTimeZone('Etc/GMT-5')).toBe(false);
   });
 });

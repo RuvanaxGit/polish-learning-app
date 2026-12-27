@@ -67,6 +67,12 @@
       </li>
     </ul>
 
+    <VocabularySaveWord
+      :group="group"
+      :source-query="sourceQuery"
+      class="border-t border-default pt-4"
+    />
+
     <template #footer>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <UButton
@@ -88,7 +94,7 @@
 import type { LookupGroup } from '~/utils/lookup-groups';
 import type { ReportTarget } from '~/utils/report-target';
 
-const props = defineProps<{ group: LookupGroup }>();
+const props = defineProps<{ group: LookupGroup; sourceQuery: string }>();
 const t = useUiStrings();
 const headingId = useId();
 

@@ -24,3 +24,8 @@ export function toApiFailure(error: unknown): ApiFailure {
   const parsed = apiErrorSchema.safeParse(details.data);
   return { status: details.statusCode ?? null, error: parsed.success ? parsed.data.error : null };
 }
+
+/** The error code of a `409` answer (D-63), or null for any other failure. */
+export function conflictCode(failure: ApiFailure): string | null {
+  return failure.status === 409 ? failure.error?.code ?? null : null;
+}

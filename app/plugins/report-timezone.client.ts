@@ -1,4 +1,4 @@
-import { isValidTimeZone } from '#shared/contracts/settings';
+import { isNamedTimeZone } from '#shared/contracts/settings';
 
 // PRD US-02: the time zone defaults to the browser's at first sign-in. The
 // server stores null until the browser reports it; this runs once per load and
@@ -13,7 +13,9 @@ export default defineNuxtPlugin(() => {
       return;
     }
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (!timezone || !isValidTimeZone(timezone)) {
+    // An offset or an unknown name is not reported: the value stays unset and
+    // the default applies, as Settings shows (D-60).
+    if (!timezone || !isNamedTimeZone(timezone)) {
       return;
     }
     reported = true;
