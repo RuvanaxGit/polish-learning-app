@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+pnpm --dir prototypes/figma-make run build --mode development
+exec figma make deploy-preview --build-dir prototypes/figma-make/dist

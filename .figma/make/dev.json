@@ -1,0 +1,8 @@
+{
+  "installOn": [
+    "prototypes/figma-make/package.json",
+    "prototypes/figma-make/pnpm-lock.yaml",
+    "prototypes/figma-make/pnpm-workspace.yaml"
+  ],
+  "restartOn": []
+}

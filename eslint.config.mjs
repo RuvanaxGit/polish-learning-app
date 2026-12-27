@@ -78,7 +78,7 @@ const testFiles = ['**/*.test.ts', '**/*.spec.ts', 'tests/**'];
 
 export default withNuxt(
   {
-    ignores: ['drizzle/**', 'playwright-report/**', 'test-results/**'],
+    ignores: ['prototypes/figma-make/**', 'drizzle/**', 'playwright-report/**', 'test-results/**'],
   },
   {
     rules: {

@@ -1,0 +1,10 @@
+{
+  "description": "Learn Polish vocabulary with searchable word details, Russian translations, saved words, and spaced-repetition flashcards to make daily review easier.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

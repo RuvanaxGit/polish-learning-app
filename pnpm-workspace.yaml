@@ -1,3 +1,7 @@
+# The Make prototype has an independent toolchain and lockfile.
+packages:
+  - '!prototypes/figma-make'
+
 # Install scripts are denied by default (AGENTS.md security rule 10).
 # Each entry below was reviewed; `false` means the script is not needed:
 # - esbuild: postinstall only verifies the platform binary, which is already

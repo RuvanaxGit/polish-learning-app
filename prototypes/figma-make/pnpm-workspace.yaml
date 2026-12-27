@@ -1,0 +1,2 @@
+# Keep the prototype's install and lockfile independent of the Nuxt app.
+packages: []
