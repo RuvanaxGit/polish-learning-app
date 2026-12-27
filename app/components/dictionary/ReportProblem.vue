@@ -9,6 +9,8 @@
       color="neutral"
       variant="ghost"
       size="sm"
+      class="justify-center"
+      :class="$attrs.class"
       :disabled="!hydrated || allReported"
       data-testid="report-open"
     >
@@ -81,7 +83,7 @@
       <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           class="justify-center"
           @click="close"
         >
@@ -111,6 +113,7 @@ import type { ReportTarget } from '~/utils/report-target';
 // disabled while a request runs, and a reported target can't be sent again
 // from this page (the server is idempotent per user and target as well).
 
+defineOptions({ inheritAttrs: false });
 const props = defineProps<{ targets: readonly ReportTarget[] }>();
 
 const t = useUiStrings();

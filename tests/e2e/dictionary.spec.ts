@@ -42,29 +42,39 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(overflows).toBe(false);
 }
 
+/** The forms are in a closed section (Figma); opens it like a user. */
+async function openForms(page: Page) {
+  await expect(page.getByTestId('paradigm')).toBeHidden();
+  await page.getByRole('heading', { level: 2, name: 'Grammatical forms' }).click();
+  await expect(page.getByTestId('paradigm')).toBeVisible();
+}
+
 async function apiLookup(request: APIRequestContext, q: string) {
   const response = await request.post('/api/dictionary/lookup', { headers: { ...json, origin }, data: { q } });
   expect(response.status()).toBe(200);
 }
 
 test.describe('search', () => {
-  test('a direct search URL shows the analyses with one request, and the nav marks Search', async ({ page }) => {
+  test('a direct search URL shows the analyses with one request, and the nav marks Search', async ({ page, isMobile }) => {
     const lookups = trackLookups(page);
     await page.goto('/search?q=psa');
 
     const card = resultCard(page, 'pies');
     await expect(card).toBeVisible();
     await expect(card.getByRole('heading', { name: 'pies' })).toHaveAttribute('lang', 'pl');
-    await expect(card.getByTestId('result-pos')).toHaveText('noun · masculine animate');
+    await expect(card.getByTestId('result-pos').getByRole('listitem')).toHaveText(['noun', 'masculine animate']);
     await expect(card.getByTestId('result-translation')).toHaveText('собака');
     await expect(card.getByTestId('result-translation')).toHaveAttribute('lang', 'ru');
     await expect(card.getByTestId('ai-label')).toContainText('AI-generated');
     // Both readings of "psa" in one card.
     await expect(card.getByTestId('result-reading')).toHaveCount(2);
-    await expect(card.getByTestId('grammar-tags').first()).toContainText('genitive');
-    await expect(card.getByTestId('grammar-tags').nth(1)).toContainText('accusative');
+    await expect(card.getByTestId('result-reading').first()).toContainText('genitive');
+    await expect(card.getByTestId('result-reading').nth(1)).toContainText('accusative');
+    await expect(card.getByTestId('result-searched')).toHaveText('psa');
+    await expect(card).toContainText('from the lemma pies');
+    await expect(page.getByTestId('search-form-found')).toHaveText('Inflected form found');
     await expect(page.getByTestId('search-input')).toHaveValue('psa');
-    await expect(page.getByRole('navigation').getByRole('link', { name: 'Search', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('navigation').getByRole('link', { name: isMobile ? 'Search' : 'Word search', exact: true })).toHaveAttribute('aria-current', 'page');
 
     // Saving is built (step 4.7, covered in vocabulary.spec.ts); audio and confidence are not rendered (D-20, D-48).
     await expect(card.getByTestId('save-submit')).toHaveText('Save lemma');
@@ -86,7 +96,7 @@ test.describe('search', () => {
     await expect(page).toHaveURL(/\/search\?q=mam$/);
     await expect(resultCard(page, 'mieć')).toBeVisible();
     await expect(resultCard(page, 'mama')).toBeVisible();
-    await expect(resultCard(page, 'mieć').getByTestId('result-pos')).toHaveText('verb · imperfective');
+    await expect(resultCard(page, 'mieć').getByTestId('result-pos').getByRole('listitem')).toHaveText(['verb', 'imperfective']);
 
     await page.getByTestId('search-input').fill('psa');
     await page.getByTestId('search-input').press('Enter');
@@ -156,6 +166,8 @@ test.describe('search', () => {
     await expect(suggestion).toHaveText('żółw');
     await expect(suggestion).toHaveAttribute('lang', 'pl');
     await expect(page.getByTestId('search-input')).toHaveValue('zolw');
+    // A misspelling is not called an inflected form.
+    await expect(page.getByTestId('search-form-found')).toHaveCount(0);
 
     await suggestion.click();
     await expect(page).toHaveURL(/\/search\?q=%C5%BC%C3%B3%C5%82w$/);
@@ -232,6 +244,8 @@ test.describe('details', () => {
     expect(await page.getByTestId('meaning').count()).toBeGreaterThanOrEqual(2);
     expect(await page.getByTestId('example').count()).toBeGreaterThanOrEqual(4);
     await expect(page.getByTestId('example').first().locator('[lang="pl"]')).toBeVisible();
+    await expect(page.getByTestId('details-translation')).toContainText('замок');
+    await openForms(page);
     const table = page.getByTestId('paradigm-table');
     await expect(table).toHaveCount(1);
     await expect(table.getByRole('rowheader', { name: 'genitive' })).toBeVisible();
@@ -248,6 +262,7 @@ test.describe('details', () => {
     await page.goto('/search?q=m%C3%B3g%C5%82bym');
     await resultCard(page, 'móc').getByTestId('result-details').click();
     await expect(page.getByTestId('details-lemma')).toHaveText('móc');
+    await openForms(page);
     for (const heading of ['Present tense', 'Past tense', 'Conditional', 'Imperative']) {
       await expect(page.getByRole('heading', { level: 3, name: heading })).toBeVisible();
     }
@@ -339,7 +354,7 @@ test.describe('at 360 px', () => {
     await expectNoHorizontalOverflow(page);
 
     await resultCard(page, 'mieć').getByTestId('result-details').click();
-    await expect(page.getByTestId('paradigm')).toBeVisible();
+    await openForms(page);
     await expectNoHorizontalOverflow(page);
 
     await page.goto('/settings');

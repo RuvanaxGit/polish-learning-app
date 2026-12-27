@@ -8,6 +8,7 @@
       icon="i-lucide-languages"
       color="neutral"
       variant="outline"
+      class="justify-center"
       :disabled="!hydrated"
       data-testid="convert-open"
     >
@@ -42,24 +43,24 @@
         data-testid="convert-preview"
       >
         <dl class="grid gap-3 sm:grid-cols-2">
-          <div class="rounded-lg border border-default p-3">
+          <div class="rounded-xl bg-slate-50 p-4">
             <dt class="text-xs font-medium uppercase tracking-wide text-muted">
               {{ t.vocabulary.convert.current }} · {{ t.languages[state.preview.current.language] }}
             </dt>
             <dd
-              class="break-words"
+              class="mt-1.5 break-words font-medium text-default"
               :lang="state.preview.current.language"
               data-testid="convert-current"
             >
               {{ state.preview.current.text }}
             </dd>
           </div>
-          <div class="rounded-lg border border-primary/40 bg-primary/5 p-3">
+          <div class="rounded-xl bg-primary-50 p-4 ring ring-inset ring-primary-100">
             <dt class="text-xs font-medium uppercase tracking-wide text-muted">
               {{ t.vocabulary.convert.proposed }} · {{ t.languages[state.preview.proposal.language] }}
             </dt>
             <dd
-              class="break-words"
+              class="mt-1.5 break-words font-medium text-default"
               :lang="state.preview.proposal.language"
               data-testid="convert-proposal"
             >
@@ -99,7 +100,7 @@
       <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           class="justify-center"
           @click="close"
         >

@@ -36,6 +36,11 @@ export default defineNuxtConfig({
 
   css: ['~/assets/css/main.css'],
 
+  // Light theme only, as in the Figma prototype.
+  ui: {
+    colorMode: false,
+  },
+
   // Application config is parsed from process.env by server/core/config.ts (Zod),
   // not through runtimeConfig, so server/core stays independent of Nuxt.
   // Nothing secret may ever be added to runtimeConfig.public.
@@ -53,6 +58,18 @@ export default defineNuxtConfig({
       stylistic: {
         semi: true,
       },
+    },
+  },
+
+  // DM Sans is downloaded at build time (the build needs network access) and
+  // served from our own origin. It has no Cyrillic, so Russian and Ukrainian
+  // text uses the system font. `latin-ext` has the Polish letters.
+  fonts: {
+    families: [{ name: 'DM Sans', provider: 'google' }],
+    defaults: {
+      weights: [400, 500, 600, 700],
+      styles: ['normal'],
+      subsets: ['latin', 'latin-ext'],
     },
   },
 });

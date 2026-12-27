@@ -1,10 +1,10 @@
 <template>
-  <section class="space-y-6">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">
+  <section class="mx-auto max-w-3xl space-y-6">
+    <div>
+      <h1 class="page-title">
         {{ t.settings.title }}
       </h1>
-      <p class="text-muted">
+      <p class="mt-2 text-sm text-muted">
         {{ t.settings.subtitle }}
       </p>
     </div>
@@ -18,7 +18,7 @@
     >
       <UCard :ui="{ body: 'space-y-5' }">
         <template #header>
-          <h2 class="font-medium">
+          <h2 class="font-semibold tracking-[-0.02em] text-highlighted">
             {{ t.settings.language.heading }}
           </h2>
         </template>
@@ -58,7 +58,7 @@
 
       <UCard :ui="{ body: 'space-y-5' }">
         <template #header>
-          <h2 class="font-medium">
+          <h2 class="font-semibold tracking-[-0.02em] text-highlighted">
             {{ t.settings.review.heading }}
           </h2>
         </template>
@@ -93,7 +93,7 @@
 
       <UCard :ui="{ body: 'space-y-5' }">
         <template #header>
-          <h2 class="font-medium">
+          <h2 class="font-semibold tracking-[-0.02em] text-highlighted">
             {{ t.settings.time.heading }}
           </h2>
         </template>

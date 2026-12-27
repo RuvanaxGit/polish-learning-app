@@ -73,11 +73,18 @@ test('saves the searched form with an edited translation, then both, and says wh
   await expect(page.getByTestId('item-translation-source')).toHaveText('AI-generated');
 });
 
-test('lists saved words with filters in the URL, and opens an item and comes back', async ({ page }) => {
+test('lists saved words with filters in the URL, and opens an item and comes back', async ({ page, isMobile }) => {
   await seed(page.request, 'both');
+  const mismatches: string[] = [];
+  page.on('console', (message) => {
+    if (/hydration/i.test(message.text())) {
+      mismatches.push(message.text());
+    }
+  });
   await page.goto('/vocabulary');
   await expect(page.getByTestId('vocabulary-count')).toHaveText('2 saved words');
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'My vocabulary' })).toHaveAttribute('aria-current', 'page');
+  expect(mismatches).toEqual([]);
+  await expect(page.getByRole('navigation').getByRole('link', { name: isMobile ? 'Saved' : 'My vocabulary' })).toHaveAttribute('aria-current', 'page');
   const links = page.getByTestId('vocabulary-row-link');
   // Newest first; both were saved in one request, so check the set.
   await expect(links).toHaveCount(2);
@@ -106,6 +113,28 @@ test('lists saved words with filters in the URL, and opens an item and comes bac
   await expect(links).toHaveText(['psa']);
 });
 
+test('shows rows on desktop and cards on mobile, and deletes from the list without opening the item', async ({ page, isMobile }) => {
+  await seed(page.request, 'both');
+  await page.goto('/vocabulary?sort=alphabetical');
+  const rows = page.getByTestId('vocabulary-row');
+  await expect(rows).toHaveCount(2);
+  // One set of elements for both layouts; the column header belongs to the rows.
+  await expect(page.getByTestId('vocabulary-table-header')).toBeVisible({ visible: !isMobile });
+  await expect(rows.first()).toContainText('Next review: Not reviewed yet');
+
+  // The row link covers the row but not its delete button.
+  const pies = rows.filter({ has: page.getByRole('link', { name: 'pies', exact: true }) });
+  await pies.getByTestId('delete-open').click();
+  await expect(page.getByRole('dialog', { name: 'Delete this word?' })).toContainText('“pies” and its review history will be removed.');
+  await page.getByTestId('delete-confirm').click();
+  await expect(page.getByTestId('vocabulary-row-link')).toHaveText(['psa']);
+  await expect(page).toHaveURL(/\/vocabulary\?sort=alphabetical$/);
+
+  // Anywhere else on the row opens the item.
+  await rows.first().getByTestId('vocabulary-row-translation').click({ force: true });
+  await expect(page.getByTestId('item-front')).toHaveText('psa');
+});
+
 test('edits an item, shows a conflict with fresh data, archives, restores, converts, and deletes', async ({ page }) => {
   const [item] = await seed(page.request, 'lemma');
   if (!item) {
@@ -121,6 +150,7 @@ test('edits an item, shows a conflict with fresh data, archives, restores, conve
   await page.getByTestId('item-note').fill('first note');
   await page.getByTestId('item-save').click();
   await expect(page.getByTestId('item-translation-source')).toHaveText('Edited by you');
+  await expect(page.getByTestId('item-saved-translation')).toHaveText('мой пёс');
   await expect(page.getByTestId('item-save')).toBeDisabled();
 
   // Another tab changes the note first: the page says so and shows the fresh item.

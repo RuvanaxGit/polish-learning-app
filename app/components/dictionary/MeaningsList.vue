@@ -1,22 +1,22 @@
 <template>
   <ol
-    class="space-y-5"
+    class="space-y-6"
     data-testid="meanings"
   >
     <li
       v-for="(meaning, index) in meanings"
       :key="index"
-      class="flex gap-3"
+      class="grid grid-cols-[26px_minmax(0,1fr)] gap-2"
       data-testid="meaning"
     >
       <span
-        class="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
+        class="text-sm font-semibold text-primary"
         aria-hidden="true"
-      >{{ index + 1 }}</span>
-      <div class="min-w-0 flex-1 space-y-2">
-        <div class="flex flex-wrap items-center gap-2">
+      >{{ index + 1 }}.</span>
+      <div>
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <p
-            class="break-words text-lg font-medium"
+            class="min-w-0 break-words text-sm font-medium text-default"
             :lang="language"
           >
             {{ meaning.translation }}
@@ -32,36 +32,35 @@
         </div>
         <p
           v-if="meaning.explanation"
-          class="break-words text-sm text-muted"
+          class="mt-1 break-words text-sm text-muted"
           :lang="language"
         >
           {{ meaning.explanation }}
         </p>
-        <div>
-          <p class="sr-only">
-            {{ t.details.examples }}
-          </p>
-          <ul class="space-y-2 border-l-2 border-default pl-3">
-            <li
-              v-for="(example, exampleIndex) in meaning.examples"
-              :key="exampleIndex"
-              data-testid="example"
+        <p class="sr-only">
+          {{ t.details.examples }}
+        </p>
+        <ul class="mt-3 space-y-2">
+          <li
+            v-for="(example, exampleIndex) in meaning.examples"
+            :key="exampleIndex"
+            class="rounded-xl bg-slate-50 p-4"
+            data-testid="example"
+          >
+            <p
+              class="break-words text-sm font-medium text-default"
+              lang="pl"
             >
-              <p
-                class="break-words"
-                lang="pl"
-              >
-                {{ example.pl }}
-              </p>
-              <p
-                class="break-words text-sm text-muted"
-                :lang="language"
-              >
-                {{ example.translation }}
-              </p>
-            </li>
-          </ul>
-        </div>
+              {{ example.pl }}
+            </p>
+            <p
+              class="mt-1 break-words text-sm text-muted"
+              :lang="language"
+            >
+              {{ example.translation }}
+            </p>
+          </li>
+        </ul>
       </div>
     </li>
   </ol>

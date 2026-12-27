@@ -1,34 +1,43 @@
 <template>
+  <!-- Fills the screen on mobile, so the button and the ratings stay in reach of the thumb. -->
   <UCard
-    :ui="{ body: 'space-y-6 py-8 sm:py-10' }"
+    :ui="{
+      root: ['flex flex-1 flex-col shadow-[0_16px_45px_rgba(15,23,42,.08)] transition-shadow sm:rounded-[26px] lg:min-h-[390px] lg:flex-none', revealed ? 'ring-primary-200' : ''],
+      body: 'flex flex-1 flex-col items-center justify-center p-4 text-center sm:p-8 lg:p-10',
+      footer: 'shrink-0 p-4 sm:p-6',
+    }"
     data-testid="review-card"
     :data-card-id="card.cardId"
   >
-    <div class="space-y-2 text-center">
-      <p
-        class="break-words text-4xl font-semibold sm:text-5xl"
-        lang="pl"
-        data-testid="review-front"
-      >
-        {{ card.content.frontText }}
-      </p>
-      <p
-        v-if="card.content.kind === 'form'"
-        class="text-muted"
-        data-testid="review-lemma"
-      >
-        {{ t.review.formOf }} <span lang="pl">{{ card.content.lemma }}</span>
-      </p>
-    </div>
+    <p
+      class="max-w-full break-words text-[30px]/tight font-semibold tracking-[-0.045em] text-highlighted sm:text-5xl/tight"
+      lang="pl"
+      data-testid="review-front"
+    >
+      {{ card.content.frontText }}
+    </p>
+    <p
+      v-if="card.content.kind === 'form'"
+      class="mt-2 max-w-full break-words text-sm text-muted sm:text-base"
+      data-testid="review-lemma"
+    >
+      {{ t.review.formOf }} <span lang="pl">{{ card.content.lemma }}</span>
+    </p>
+    <p
+      v-if="!revealed"
+      class="mt-4 text-sm text-muted"
+    >
+      {{ t.review.recall(t.languages[card.content.translationLanguage]) }}
+    </p>
 
     <div
-      v-if="revealed"
-      class="space-y-4 border-t border-default pt-6 text-center"
+      v-else
+      class="mt-4 w-full animate-reveal border-t border-default/70 pt-4 sm:mt-6 sm:pt-5"
       data-testid="review-back"
     >
       <div class="flex flex-wrap items-center justify-center gap-2">
         <p
-          class="break-words text-2xl"
+          class="min-w-0 break-words text-xl font-medium text-primary-700 sm:text-2xl"
           :lang="card.content.translationLanguage"
           data-testid="review-translation"
         >
@@ -38,7 +47,8 @@
         <UBadge
           v-if="currentLanguage && card.content.translationLanguage !== currentLanguage"
           color="warning"
-          variant="outline"
+          variant="soft"
+          size="sm"
           data-testid="review-language-badge"
         >
           {{ t.languages[card.content.translationLanguage] }}
@@ -46,22 +56,30 @@
       </div>
       <div
         v-if="card.content.formTags"
-        class="flex flex-col items-center gap-2"
+        class="mt-4 flex flex-col items-center gap-2"
       >
         <DictionaryGrammarTags
           v-for="(tags, index) in card.content.formTags"
           :key="index"
           :tags="tags"
+          class="justify-center"
         />
       </div>
       <p
         v-if="card.content.note"
-        class="mx-auto max-w-prose whitespace-pre-line break-words text-sm text-muted"
+        class="mx-auto mt-4 max-w-lg whitespace-pre-line break-words rounded-xl bg-slate-50 p-3 text-left text-sm text-default sm:mt-5 sm:p-4"
         data-testid="review-note"
       >
         <span class="sr-only">{{ t.review.note }}: </span>{{ card.content.note }}
       </p>
     </div>
+
+    <template
+      v-if="!revealed"
+      #footer
+    >
+      <slot name="action" />
+    </template>
   </UCard>
 </template>
 
@@ -71,6 +89,7 @@ import type { TranslationLanguage } from '#shared/contracts/settings';
 
 // One recognition card (D-53): the Polish text on the front, with the lemma as a
 // hint on form cards; the stored translation, readings, and note on the back.
+// The `action` slot is the button that turns the card over.
 defineProps<{ card: QueueCardResponse; revealed: boolean; currentLanguage: TranslationLanguage | undefined }>();
 
 const t = useUiStrings();

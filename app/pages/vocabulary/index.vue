@@ -1,24 +1,32 @@
 <template>
-  <section class="space-y-6">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">
-        {{ t.vocabulary.list.title }}
-      </h1>
-      <p
-        class="text-muted"
-        data-testid="vocabulary-count"
-      >
-        <template v-if="response">
-          {{ t.vocabulary.list.count(response.total) }}
-        </template>
-        <USkeleton
-          v-else
-          class="h-5 w-32"
-        />
-      </p>
-    </div>
+  <section class="mx-auto max-w-[1040px]">
+    <p class="mb-2 text-sm font-medium text-primary">
+      {{ t.vocabulary.list.eyebrow }}
+    </p>
+    <h1 class="page-title">
+      {{ t.vocabulary.list.title }}
+    </h1>
+    <p
+      class="mt-2 text-sm text-muted"
+      data-testid="vocabulary-count"
+    >
+      <template v-if="response">
+        {{ t.vocabulary.list.count(response.total) }}
+      </template>
+      <!-- A span: a div inside a paragraph is invalid and breaks hydration. -->
+      <USkeleton
+        v-else
+        as="span"
+        class="block h-5 w-32"
+      />
+    </p>
 
-    <UCard :ui="{ body: 'space-y-3' }">
+    <!-- Search, part of speech, and sort first, as in the prototype; then the PRD's other filters (US-07). -->
+    <div
+      role="group"
+      :aria-label="t.vocabulary.list.filters"
+      class="mb-5 mt-7 grid grid-cols-[3fr_2fr] gap-2 rounded-2xl border border-default/80 bg-default p-3 shadow-[0_1px_3px_rgba(15,23,42,.03)] sm:grid-cols-3 sm:gap-3 sm:p-4"
+    >
       <UInput
         v-model="draft"
         type="search"
@@ -27,47 +35,44 @@
         :placeholder="t.vocabulary.list.searchPlaceholder"
         autocomplete="off"
         :maxlength="VOCABULARY_SEARCH_MAX_LENGTH"
-        class="w-full"
+        class="max-sm:col-span-2"
+        :ui="{ base: 'bg-slate-50/60 focus:bg-default' }"
         data-testid="vocabulary-search"
       />
-      <div
-        role="group"
-        :aria-label="t.vocabulary.list.filters"
-        class="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:grid-cols-3"
-      >
-        <USelect
-          v-model="kind"
-          :items="kindItems"
-          :aria-label="t.vocabulary.list.kind.any"
-          data-testid="vocabulary-kind"
-        />
-        <USelect
-          v-model="pos"
-          :items="posItems"
-          :aria-label="t.vocabulary.list.pos"
-          data-testid="vocabulary-pos"
-        />
-        <USelect
-          v-model="language"
-          :items="languageItems"
-          :aria-label="t.vocabulary.list.language"
-          data-testid="vocabulary-language"
-        />
-        <USelect
-          v-model="archived"
-          :items="archivedItems"
-          :aria-label="t.vocabulary.archived"
-          data-testid="vocabulary-archived"
-        />
-        <USelect
-          v-model="sort"
-          :items="sortItems"
-          :aria-label="t.vocabulary.list.sort.added"
-          class="min-[400px]:col-span-2 sm:col-span-2"
-          data-testid="vocabulary-sort"
-        />
-      </div>
-    </UCard>
+      <USelect
+        v-model="pos"
+        :items="posItems"
+        :aria-label="t.vocabulary.list.pos"
+        class="max-sm:col-span-2"
+        data-testid="vocabulary-pos"
+      />
+      <USelect
+        v-model="sort"
+        :items="sortItems"
+        :aria-label="t.vocabulary.list.sort.added"
+        class="max-sm:col-span-2"
+        data-testid="vocabulary-sort"
+      />
+      <USelect
+        v-model="kind"
+        :items="kindItems"
+        :aria-label="t.vocabulary.list.kind.any"
+        class="max-sm:col-span-2"
+        data-testid="vocabulary-kind"
+      />
+      <USelect
+        v-model="language"
+        :items="languageItems"
+        :aria-label="t.vocabulary.list.language"
+        data-testid="vocabulary-language"
+      />
+      <USelect
+        v-model="archived"
+        :items="archivedItems"
+        :aria-label="t.vocabulary.archived"
+        data-testid="vocabulary-archived"
+      />
+    </div>
 
     <UAlert
       v-if="failed"
@@ -82,119 +87,131 @@
 
     <div
       v-else-if="!response"
-      class="space-y-2"
+      class="space-y-3"
       aria-busy="true"
       data-testid="vocabulary-loading"
     >
       <USkeleton
         v-for="index in 3"
         :key="index"
-        class="h-14 w-full"
+        class="h-36 rounded-2xl xl:h-18"
       />
     </div>
 
     <div
-      v-else-if="response.total === 0"
-      class="space-y-3 rounded-lg border border-dashed border-default p-6 text-center"
+      v-else-if="response.total === 0 && hasFilters"
+      class="rounded-2xl border border-default/80 bg-default px-5 py-14 text-center"
       data-testid="vocabulary-empty"
     >
-      <template v-if="hasFilters">
-        <p class="font-medium">
-          {{ t.vocabulary.list.noMatches }}
-        </p>
-        <UButton
-          color="neutral"
-          variant="outline"
-          icon="i-lucide-x"
-          data-testid="vocabulary-clear-filters"
-          @click="clearFilters"
-        >
-          {{ t.vocabulary.list.clearFilters }}
-        </UButton>
-      </template>
-      <template v-else>
-        <p class="font-medium">
-          {{ t.vocabulary.list.empty }}
-        </p>
-        <p class="text-sm text-muted">
-          {{ t.vocabulary.list.emptyHelp }}
-        </p>
-        <UButton
-          to="/search"
-          icon="i-lucide-search"
-        >
-          {{ t.vocabulary.list.goToSearch }}
-        </UButton>
-      </template>
+      <p class="font-medium text-highlighted">
+        {{ t.vocabulary.list.noMatches }}
+      </p>
+      <p class="mt-1 text-sm text-muted">
+        {{ t.vocabulary.list.noMatchesHelp }}
+      </p>
+      <UButton
+        color="neutral"
+        variant="outline"
+        class="mt-4"
+        data-testid="vocabulary-clear-filters"
+        @click="clearFilters"
+      >
+        {{ t.vocabulary.list.clearFilters }}
+      </UButton>
+    </div>
+
+    <div
+      v-else-if="response.total === 0"
+      class="rounded-[22px] border border-default/80 bg-default px-6 py-16 text-center shadow-[0_4px_20px_rgba(15,23,42,.04)] sm:py-20"
+      data-testid="vocabulary-empty"
+    >
+      <span
+        class="mx-auto grid size-12 place-items-center rounded-2xl bg-primary-50 text-primary"
+        aria-hidden="true"
+      >
+        <UIcon
+          name="i-lucide-bookmark"
+          class="size-5.5"
+        />
+      </span>
+      <p class="mt-5 text-lg font-semibold text-highlighted">
+        {{ t.vocabulary.list.empty }}
+      </p>
+      <p class="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">
+        {{ t.vocabulary.list.emptyHelp }}
+      </p>
+      <UButton
+        to="/search"
+        icon="i-lucide-search"
+        class="mt-6 px-5"
+      >
+        {{ t.vocabulary.list.goToSearch }}
+      </UButton>
     </div>
 
     <template v-else>
-      <UCard :ui="{ body: 'p-0 sm:p-0' }">
-        <UTable
-          :data="response.items"
-          :columns="columns"
-          :loading="loading"
-          :aria-busy="loading"
-          class="w-full"
-          data-testid="vocabulary-table"
+      <!-- One list for both layouts: cards, and table-like rows from `xl`. The
+           header is only visual; each value carries its own label. -->
+      <div
+        class="transition-opacity xl:overflow-hidden xl:rounded-2xl xl:border xl:border-default/80 xl:bg-default"
+        :class="loading ? 'opacity-60' : ''"
+        :aria-busy="loading"
+        data-testid="vocabulary-table"
+      >
+        <div
+          class="hidden border-b border-slate-100 bg-slate-50/60 px-5 py-3 text-[11px] font-semibold uppercase tracking-[.08em] text-muted xl:grid"
+          :class="ROW_COLUMNS"
+          aria-hidden="true"
+          data-testid="vocabulary-table-header"
         >
-          <template #polish-cell="{ row }">
-            <div
-              class="min-w-0 space-y-0.5"
-              data-testid="vocabulary-row"
-            >
+          <span>{{ t.vocabulary.list.columns.polish }}</span>
+          <span>{{ t.vocabulary.list.columns.translation }}</span>
+          <span>{{ t.vocabulary.list.columns.grammar }}</span>
+          <span>{{ t.vocabulary.list.columns.state }}</span>
+          <span>{{ t.vocabulary.list.columns.due }}</span>
+        </div>
+        <ul class="space-y-3 xl:space-y-0 xl:divide-y xl:divide-slate-100">
+          <li
+            v-for="item in response.items"
+            :key="item.id"
+            class="relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 rounded-2xl border border-default/80 bg-default p-4 shadow-[0_1px_2px_rgba(15,23,42,.03)] transition-colors hover:bg-slate-50 xl:rounded-none xl:border-x-0 xl:border-b-0 xl:px-5 xl:shadow-none xl:first:border-t-0"
+            :class="ROW_COLUMNS"
+            data-testid="vocabulary-row"
+          >
+            <div class="col-start-1 row-start-1 min-w-0 xl:col-auto xl:row-auto">
+              <!-- The link covers the whole row; only the delete button is above it. -->
               <NuxtLink
-                :to="`/vocabulary/${row.original.id}`"
-                class="break-words font-medium text-default hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                :to="`/vocabulary/${item.id}`"
+                class="break-words text-base font-semibold text-highlighted outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary xl:text-sm xl:after:rounded-none"
                 lang="pl"
                 data-testid="vocabulary-row-link"
-              >{{ row.original.frontText }}</NuxtLink>
-              <p
-                class="break-words text-default sm:hidden"
-                :lang="row.original.translationLanguage"
-              >
-                {{ row.original.translation }}
-              </p>
-              <div class="flex flex-wrap items-center gap-1 sm:hidden">
-                <VocabularyStateBadge :state="row.original.card.state" />
-                <UBadge
-                  v-if="row.original.archivedAt"
-                  color="neutral"
-                  variant="outline"
-                >
-                  {{ t.vocabulary.archived }}
-                </UBadge>
-              </div>
-              <p class="text-xs text-muted">
-                {{ t.vocabulary.list.added(formatDate(row.original.createdAt, timeZone)) }}
+              >{{ item.frontText }}</NuxtLink>
+              <p class="mt-0.5 hidden text-xs text-muted xl:block">
+                {{ t.vocabulary.list.added(formatDate(item.createdAt, timeZone)) }}
               </p>
             </div>
-          </template>
 
-          <template #translation-cell="{ row }">
-            <div class="flex flex-wrap items-center gap-1">
+            <div class="col-start-1 row-start-2 mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-toned xl:col-auto xl:row-auto xl:mt-0">
               <span
-                class="break-words text-default"
-                :lang="row.original.translationLanguage"
+                class="line-clamp-2 min-w-0 break-words"
+                :lang="item.translationLanguage"
                 data-testid="vocabulary-row-translation"
-              >{{ row.original.translation }}</span>
+              >{{ item.translation }}</span>
               <UBadge
-                v-if="row.original.translationLanguage !== currentLanguage"
+                v-if="item.translationLanguage !== currentLanguage"
                 color="warning"
-                variant="outline"
+                variant="soft"
                 size="sm"
-                :title="t.vocabulary.language(t.languages[row.original.translationLanguage])"
                 data-testid="language-badge"
               >
-                {{ row.original.translationLanguage.toUpperCase() }}
+                <span aria-hidden="true">{{ item.translationLanguage.toUpperCase() }}</span>
+                <span class="sr-only">{{ t.vocabulary.language(t.languages[item.translationLanguage]) }}</span>
               </UBadge>
             </div>
-          </template>
 
-          <template #grammar-cell="{ row }">
-            <ul class="flex flex-wrap gap-1">
+            <ul class="col-span-2 mt-4 flex min-w-0 flex-wrap gap-1.5 xl:col-span-1 xl:mt-0 xl:gap-1">
               <li
-                v-for="label in grammarLabels(row.original)"
+                v-for="label in grammarLabels(item)"
                 :key="label"
               >
                 <UBadge
@@ -206,41 +223,45 @@
                 </UBadge>
               </li>
             </ul>
-          </template>
 
-          <template #state-cell="{ row }">
-            <div class="flex flex-wrap items-center gap-1">
-              <VocabularyStateBadge :state="row.original.card.state" />
-              <UBadge
-                v-if="row.original.archivedAt"
-                color="neutral"
-                variant="outline"
-                data-testid="archived-badge"
-              >
-                {{ t.vocabulary.archived }}
-              </UBadge>
+            <div class="col-start-2 row-span-2 row-start-1 flex flex-col items-end gap-1 xl:col-auto xl:row-auto xl:items-start">
+              <span class="sr-only">{{ t.vocabulary.list.columns.state }}:</span>
+              <VocabularyStateBadge :state="item.card.state" />
+              <VocabularyArchivedBadge v-if="item.archivedAt" />
             </div>
-          </template>
 
-          <template #due-cell="{ row }">
-            <span data-testid="vocabulary-row-due">{{ cardDueLabel(t, row.original.card, now, timeZone) }}</span>
-          </template>
+            <p class="col-span-2 mt-4 flex items-center gap-2 border-t border-slate-100 pr-12 pt-3 text-xs text-muted xl:col-span-1 xl:mt-0 xl:border-0 xl:p-0">
+              <UIcon
+                name="i-lucide-clock"
+                class="size-3.5 shrink-0 xl:hidden"
+              />
+              <span>
+                <span class="xl:sr-only">{{ t.vocabulary.list.columns.due }}:</span>
+                {{ ' ' }}
+                <span
+                  class="font-medium text-toned xl:font-normal"
+                  data-testid="vocabulary-row-due"
+                >{{ cardDueLabel(t, item.card, now, timeZone) }}</span>
+              </span>
+            </p>
 
-          <template #actions-cell="{ row }">
-            <VocabularyDeleteButton
-              :item="row.original"
-              compact
-              @deleted="onDeleted"
-            />
-          </template>
-        </UTable>
-      </UCard>
+            <div class="absolute bottom-0 right-1.5 z-10 xl:static">
+              <VocabularyDeleteButton
+                :item="item"
+                compact
+                @deleted="onDeleted"
+              />
+            </div>
+          </li>
+        </ul>
+      </div>
 
       <div
         v-if="response.total > PAGE_SIZE"
-        class="flex justify-center"
+        class="mt-6 flex justify-center"
       >
         <UPagination
+          size="sm"
           :page="filters.page"
           :total="response.total"
           :items-per-page="PAGE_SIZE"
@@ -258,7 +279,6 @@ import { partsOfSpeech } from '#shared/contracts/dictionary';
 import { translationLanguages } from '#shared/contracts/settings';
 import { listVocabularyQuerySchema, VOCABULARY_SEARCH_MAX_LENGTH } from '#shared/contracts/vocabulary';
 import type { ListVocabularyQuery, VocabularyItemResponse, VocabularyListResponse } from '#shared/contracts/vocabulary';
-import type { TableColumn } from '@nuxt/ui';
 import type { LocationQueryRaw } from 'vue-router';
 
 // My vocabulary (US-07, US-14). The URL holds search, filters, sort, and page,
@@ -269,6 +289,8 @@ import type { LocationQueryRaw } from 'vue-router';
 const PAGE_SIZE = 20;
 const ANY = 'any';
 const SEARCH_DELAY_MS = 300;
+// The columns of the header and the rows from `xl`: Polish, translation, grammar, status, next review, delete.
+const ROW_COLUMNS = 'xl:grid-cols-[minmax(170px,1.2fr)_minmax(150px,1fr)_150px_125px_110px_44px] xl:items-center xl:gap-4';
 
 const t = useUiStrings();
 const route = useRoute();
@@ -358,15 +380,6 @@ watch(() => filters.value.search, (value) => {
   }
 });
 onBeforeUnmount(() => clearTimeout(searchTimer));
-
-const columns: TableColumn<VocabularyItemResponse>[] = [
-  { id: 'polish', header: t.vocabulary.list.columns.polish, meta: { class: { td: 'whitespace-normal min-w-32' } } },
-  { id: 'translation', header: t.vocabulary.list.columns.translation, meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell whitespace-normal' } } },
-  { id: 'grammar', header: t.vocabulary.list.columns.grammar, meta: { class: { th: 'hidden md:table-cell', td: 'hidden md:table-cell whitespace-normal' } } },
-  { id: 'state', header: t.vocabulary.list.columns.state, meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } } },
-  { id: 'due', header: t.vocabulary.list.columns.due, meta: { class: { td: 'whitespace-normal' } } },
-  { id: 'actions', header: () => h('span', { class: 'sr-only' }, t.vocabulary.list.columns.actions), meta: { class: { td: 'w-px' } } },
-];
 
 function grammarLabels(item: VocabularyItemResponse): string[] {
   const labels: string[] = [t.grammar.pos[item.pos]];

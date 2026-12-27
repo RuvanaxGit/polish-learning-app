@@ -1,13 +1,18 @@
 <template>
   <UCard :ui="{ body: 'space-y-6 p-6 sm:p-8' }">
     <div class="space-y-2 text-center">
+      <span
+        class="mx-auto mb-4 grid size-12 place-items-center rounded-2xl bg-primary text-xl font-bold text-inverted shadow-[0_4px_12px_rgba(79,70,229,.25)]"
+        lang="pl"
+        aria-hidden="true"
+      >Ł</span>
       <p
-        class="text-3xl font-semibold tracking-tight"
+        class="text-3xl font-semibold tracking-[-0.04em] text-highlighted"
         lang="pl"
       >
         {{ t.app.name }}
       </p>
-      <h1 class="text-lg font-medium">
+      <h1 class="text-lg font-medium text-default">
         {{ t.login.title }}
       </h1>
       <p class="text-sm text-muted">

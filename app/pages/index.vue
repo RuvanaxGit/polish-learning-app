@@ -1,80 +1,43 @@
 <template>
-  <section class="space-y-4">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">
-        {{ t.dashboard.title }}
-      </h1>
-      <p
-        v-if="me"
-        class="text-muted"
-        data-testid="greeting"
-      >
-        {{ t.dashboard.greeting(me.user.name) }}
-      </p>
-    </div>
-
-    <form
-      role="search"
-      class="flex flex-col gap-2 sm:flex-row sm:items-start"
-      novalidate
-      data-testid="dashboard-search-form"
-      @submit.prevent="onSearch"
+  <div class="mx-auto max-w-[1100px]">
+    <p
+      class="mb-2 text-sm font-medium text-primary"
+      data-testid="dashboard-date"
     >
-      <UFormField
-        :label="t.search.label"
-        name="q"
-        :error="searchError ?? undefined"
-        class="min-w-0 flex-1"
-      >
-        <UInput
-          v-model="searchDraft"
-          type="search"
-          size="lg"
-          icon="i-lucide-search"
-          lang="pl"
-          :placeholder="t.search.placeholder"
-          autocomplete="off"
-          autocapitalize="off"
-          :spellcheck="false"
-          enterkeyhint="search"
-          class="w-full"
-          data-testid="dashboard-search-input"
-        />
-      </UFormField>
-      <UButton
-        type="submit"
-        size="lg"
-        icon="i-lucide-search"
-        class="justify-center sm:mt-6"
-        :disabled="!hydrated"
-        data-testid="dashboard-search-submit"
-      >
-        {{ t.search.submit }}
-      </UButton>
-    </form>
+      {{ formatToday(today, me?.settings.effectiveTimezone) }}
+    </p>
+    <h1
+      class="page-title wrap-break-word"
+      lang="pl"
+      data-testid="greeting"
+    >
+      {{ t.dashboard.greeting(me?.user.name ?? '') }}
+    </h1>
+    <p class="mt-2 text-sm text-muted sm:text-base">
+      {{ t.dashboard.subtitle }}
+    </p>
 
-    <UCard
-      :ui="{ body: 'space-y-4' }"
+    <SearchBox
+      large
+      :label="t.dashboard.searchLabel"
+      test-id="dashboard-search"
+      class="mt-8 max-w-3xl md:mt-10"
+      @search="onSearch"
+    />
+
+    <div
+      class="mt-8"
       data-testid="dashboard-review"
     >
-      <template #header>
-        <h2 class="font-medium">
-          {{ t.dashboard.review.heading }}
-        </h2>
-      </template>
-
       <div
         v-if="status === 'loading'"
-        class="grid gap-3 sm:grid-cols-3"
+        class="grid gap-5 lg:grid-cols-[1.55fr_1fr]"
         :aria-label="t.dashboard.review.loading"
         aria-busy="true"
         data-testid="dashboard-loading"
       >
-        <USkeleton
-          v-for="index in 3"
-          :key="index"
-          class="h-20 w-full"
-        />
+        <USkeleton class="h-72 rounded-[22px]" />
+        <USkeleton class="h-72 rounded-[22px]" />
       </div>
 
       <UAlert
@@ -98,127 +61,158 @@
         data-testid="dashboard-timezone"
       />
 
-      <template v-else-if="counts">
-        <dl
-          class="grid gap-3 sm:grid-cols-3"
-          data-testid="dashboard-counts"
+      <div
+        v-else-if="counts"
+        class="grid gap-5 lg:grid-cols-[1.55fr_1fr]"
+        data-testid="dashboard-counts"
+      >
+        <section
+          class="relative flex flex-col overflow-hidden rounded-[22px] bg-night p-6 text-white shadow-[0_12px_35px_rgba(40,39,75,.18)] sm:p-8"
+          aria-labelledby="daily-review-heading"
         >
           <div
-            v-for="tile in tiles"
-            :key="tile.key"
-            class="rounded-md border border-default p-3"
+            class="absolute -right-16 -top-20 size-56 rounded-full border border-white/10"
+            aria-hidden="true"
+          />
+          <div
+            class="absolute -right-6 -top-10 size-36 rounded-full border border-white/10"
+            aria-hidden="true"
+          />
+          <p class="relative mb-8 self-start rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest text-primary-100">
+            {{ t.dashboard.review.label }}
+          </p>
+          <h2
+            id="daily-review-heading"
+            class="relative text-2xl font-semibold tracking-[-0.03em]"
           >
-            <dt class="text-sm font-medium">
-              {{ tile.label }}
-            </dt>
-            <dd
-              class="text-2xl font-semibold tabular-nums"
-              :data-testid="`dashboard-count-${tile.key}`"
+            <span data-testid="dashboard-count-due">{{ counts.due }}</span>
+            {{ t.dashboard.review.due(counts.due) }}
+          </h2>
+          <p
+            v-if="counts.due > 0"
+            class="relative mt-2 max-w-sm text-sm leading-6 text-primary-100/75"
+          >
+            {{ t.dashboard.review.ready }}
+          </p>
+          <p
+            v-else-if="counts.learning > 0"
+            class="relative mt-2 max-w-sm text-sm leading-6 text-primary-100/75"
+          >
+            {{ t.dashboard.review.learningOnly }}
+          </p>
+          <p
+            v-else
+            class="relative mt-2 max-w-md text-sm leading-6 text-primary-100/75"
+            data-testid="dashboard-nothing-due"
+          >
+            {{ t.dashboard.review.nothingDue }}
+            <NuxtLink
+              to="/search"
+              class="rounded-sm font-medium text-white underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-white"
             >
-              {{ tile.value }}
-            </dd>
-            <dd class="text-xs text-muted">
-              {{ tile.hint }}
-            </dd>
+              {{ t.dashboard.review.goToSearch }}
+            </NuxtLink>
+          </p>
+          <div class="relative mt-auto pt-8">
+            <UButton
+              to="/review"
+              color="neutral"
+              trailing-icon="i-lucide-arrow-right"
+              class="min-h-11 bg-white px-5 text-primary-950 shadow-sm hover:bg-primary-50 focus-visible:outline-white active:bg-primary-50"
+              data-testid="dashboard-start-review"
+            >
+              {{ t.dashboard.review.start }}
+            </UButton>
           </div>
-        </dl>
+        </section>
 
-        <p
-          v-if="counts.due === 0 && counts.learning === 0"
-          class="text-sm text-muted"
-          data-testid="dashboard-nothing-due"
+        <section
+          class="rounded-[22px] border border-amber-200/60 bg-cream p-6 sm:p-7"
+          aria-labelledby="today-heading"
         >
-          {{ t.dashboard.review.nothingDue }}
-          <ULink
-            to="/search"
-            class="text-primary"
+          <div class="flex items-center gap-3">
+            <span
+              class="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-700"
+              aria-hidden="true"
+            >
+              <UIcon
+                name="i-lucide-calendar-check"
+                class="size-5.5"
+              />
+            </span>
+            <h2
+              id="today-heading"
+              class="text-lg font-semibold tracking-[-0.02em] text-highlighted"
+            >
+              {{ t.dashboard.today.heading }}
+            </h2>
+          </div>
+          <dl class="mt-5 divide-y divide-amber-200/60">
+            <div
+              v-for="count in todayCounts"
+              :key="count.key"
+              class="grid grid-cols-[1fr_auto] items-center gap-x-4 py-4 first:pt-0 last:pb-0"
+            >
+              <dt class="text-sm font-medium text-default">
+                {{ count.label }}
+              </dt>
+              <dd
+                class="row-span-2 text-3xl font-semibold tracking-[-0.04em] text-highlighted tabular-nums"
+                :data-testid="`dashboard-count-${count.key}`"
+              >
+                {{ count.value }}
+              </dd>
+              <dd class="mt-1 text-xs text-muted">
+                {{ count.hint }}
+              </dd>
+            </div>
+          </dl>
+          <p
+            v-if="counts.newRemaining === 0"
+            class="mt-4 text-xs text-warning-800"
+            data-testid="dashboard-limit-reached"
           >
-            {{ t.dashboard.review.goToSearch }}
-          </ULink>
-        </p>
-        <UAlert
-          v-if="counts.newRemaining === 0"
-          color="neutral"
-          variant="subtle"
-          icon="i-lucide-info"
-          :description="t.dashboard.review.limitReached"
-          :actions="[{ label: t.dashboard.review.goToSettings, color: 'neutral', variant: 'outline', to: '/settings' }]"
-          data-testid="dashboard-limit-reached"
-        />
+            {{ t.dashboard.today.limitReached }}
+            <NuxtLink
+              to="/settings"
+              class="rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              {{ t.dashboard.today.changeLimit }}
+            </NuxtLink>
+          </p>
+        </section>
+      </div>
+    </div>
 
-        <UButton
-          to="/review"
-          icon="i-lucide-layers"
-          class="w-full justify-center sm:w-auto"
-          data-testid="dashboard-start-review"
-        >
-          {{ t.dashboard.review.start }}
-        </UButton>
-      </template>
-    </UCard>
-  </section>
+    <DashboardRecentlySaved class="mt-9" />
+  </div>
 </template>
 
 <script setup lang="ts">
-import { LOOKUP_QUERY_MAX_CODE_POINTS } from '#shared/contracts/dictionary-api';
-import type { ReviewQueueResponse } from '#shared/contracts/review';
-import { prepareSearchQuery } from '#shared/dictionary/search-query';
-
 // Dashboard: the default authenticated landing page (D-18); it links to review
-// and never redirects there. The counts come from the review queue with
-// `limit=0`, so they match the review page (D-62). "New cards left today" is
-// the remaining daily allowance, not the number of New cards the user has.
+// and never redirects there. The counts are shared with the navigation and
+// loaded by the default layout (`useReviewCounts`); they come from the review
+// queue, so they match the review page (D-62). "New cards left" is the
+// remaining daily allowance, not the number of New cards the user has.
 // The search field only opens the search page (`/search?q=`), which does the
-// lookup. Statistics are Phase 5.
-
-type Status = 'loading' | 'error' | 'timezone' | 'ready';
+// lookup. Statistics are Phase 5; the prototype's streak card belongs in the
+// place of the "Today" card.
 
 const t = useUiStrings();
 const { me } = useCurrentUser();
-const api = useReviewApi();
-const hydrated = useHydrated();
+const { status, counts, load } = useReviewCounts();
+const today = new Date();
 
 useHead({ title: `${t.dashboard.title} · ${t.app.name}` });
 
-const searchDraft = ref('');
-const searchError = ref<string | null>(null);
-
-function onSearch() {
-  const prepared = prepareSearchQuery(searchDraft.value);
-  if (!prepared.ok) {
-    searchError.value = prepared.reason === 'empty' ? t.search.invalid.empty : t.search.invalid.tooLong(LOOKUP_QUERY_MAX_CODE_POINTS);
-    return;
-  }
-  searchError.value = null;
-  void navigateTo({ path: '/search', query: { q: prepared.query } });
+function onSearch(query: string) {
+  void navigateTo({ path: '/search', query: { q: query } });
 }
 
-const status = ref<Status>('loading');
-const counts = ref<ReviewQueueResponse['counts'] | null>(null);
-
-const tiles = computed(() => (counts.value
+const todayCounts = computed(() => (counts.value
   ? [
-      { key: 'due', label: t.dashboard.review.due, hint: t.dashboard.review.dueHint, value: counts.value.due },
-      { key: 'learning', label: t.dashboard.review.learning, hint: t.dashboard.review.learningHint, value: counts.value.learning },
-      { key: 'new', label: t.dashboard.review.newRemaining, hint: t.dashboard.review.newRemainingHint, value: counts.value.newRemaining },
+      { key: 'learning', label: t.dashboard.today.learning, hint: t.dashboard.today.learningHint, value: counts.value.learning },
+      { key: 'new', label: t.dashboard.today.newRemaining, hint: t.dashboard.today.newRemainingHint, value: counts.value.newRemaining },
     ]
   : []));
-
-async function load() {
-  status.value = 'loading';
-  const result = await api.queue(0);
-  if (result.ok) {
-    counts.value = result.data.counts;
-    status.value = 'ready';
-  }
-  else if (conflictCode(result.failure) === 'timezone_unsupported') {
-    status.value = 'timezone';
-  }
-  else if (result.failure.status !== 401) {
-    status.value = 'error';
-  }
-}
-
-// Loaded in the browser, like the review page, so the counts are fresh on every visit.
-onMounted(load);
 </script>

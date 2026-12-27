@@ -1,11 +1,11 @@
 <template>
-  <section class="space-y-6">
+  <section class="mx-auto max-w-[856px] space-y-5">
     <UButton
       :to="backLink"
       icon="i-lucide-arrow-left"
       color="neutral"
       variant="link"
-      class="-ml-2"
+      class="-ml-2.5"
       data-testid="details-back"
     >
       {{ t.details.backToSearch }}
@@ -20,15 +20,14 @@
       <h1 class="sr-only">
         {{ t.details.title }}
       </h1>
-      <USkeleton class="h-8 w-1/2" />
+      <USkeleton class="h-52 rounded-[22px]" />
       <p
         class="text-sm text-muted"
         role="status"
       >
         {{ t.details.loading }}
       </p>
-      <USkeleton class="h-32 w-full" />
-      <USkeleton class="h-48 w-full" />
+      <USkeleton class="h-72 rounded-[22px]" />
     </div>
 
     <div
@@ -36,7 +35,7 @@
       class="space-y-2"
       data-testid="details-not-found"
     >
-      <h1 class="text-2xl font-semibold">
+      <h1 class="page-title">
         {{ t.details.notFound }}
       </h1>
       <p class="text-muted">
@@ -45,7 +44,7 @@
     </div>
 
     <template v-else-if="state.kind === 'error'">
-      <h1 class="text-2xl font-semibold">
+      <h1 class="page-title">
         {{ t.details.title }}
       </h1>
       <DictionaryLlmLimitAlert
@@ -56,29 +55,50 @@
     </template>
 
     <template v-else>
-      <header class="space-y-2">
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div class="min-w-0">
-            <h1
-              class="break-words text-3xl font-semibold"
-              lang="pl"
-              data-testid="details-lemma"
-            >
-              {{ state.response.lexeme.lemma }}
-            </h1>
-            <p class="text-muted">
-              {{ lexemeLabel(t, state.response.lexeme) }}
-            </p>
-          </div>
-          <DictionaryAiLabel />
+      <UCard
+        as="header"
+        :ui="{ body: 'p-6 sm:p-8' }"
+      >
+        <div class="flex items-start justify-between gap-4">
+          <DictionaryLexemeTags :lexeme="state.response.lexeme" />
+          <DictionaryAiLabel class="shrink-0" />
         </div>
+        <h1
+          class="mt-3 break-words text-4xl/tight font-semibold tracking-[-0.045em] text-highlighted sm:text-5xl/tight"
+          lang="pl"
+          data-testid="details-lemma"
+        >
+          {{ state.response.lexeme.lemma }}
+        </h1>
+        <template v-if="state.response.status === 'ok'">
+          <!-- The main meanings in short; the full list is right below. -->
+          <p
+            class="mt-3 line-clamp-2 break-words text-xl text-toned"
+            :lang="state.response.language"
+            data-testid="details-translation"
+          >
+            {{ state.response.details.meanings.map(meaning => meaning.translation).join('; ') }}
+          </p>
+          <p
+            v-if="state.response.details.aspectPartner"
+            class="mt-3 text-sm text-muted"
+          >
+            {{ t.details.aspectPartner }}:
+            <NuxtLink
+              :to="{ path: '/search', query: { q: state.response.details.aspectPartner } }"
+              class="rounded-sm font-medium text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
+              lang="pl"
+              data-testid="details-aspect-partner"
+            >{{ state.response.details.aspectPartner }}</NuxtLink>
+          </p>
+        </template>
         <p
-          class="text-sm text-muted"
+          class="mt-3 text-xs text-muted"
           data-testid="details-language"
         >
           {{ t.details.language(t.languages[state.response.language]) }}
         </p>
-      </header>
+      </UCard>
 
       <UAlert
         v-if="state.response.status === 'no_details'"
@@ -89,63 +109,37 @@
         data-testid="details-unavailable"
       />
 
-      <template v-else>
-        <UCard>
-          <template #header>
-            <h2 class="font-medium">
-              {{ t.details.meanings }}
-            </h2>
-          </template>
+      <UCard
+        v-else
+        :ui="{ body: 'px-6 py-0 sm:px-8 sm:py-0' }"
+      >
+        <DictionaryDetailsSection
+          :title="t.details.meanings"
+          :badge="String(state.response.details.meanings.length)"
+          open
+        >
           <DictionaryMeaningsList
             :meanings="state.response.details.meanings"
             :language="state.response.language"
           />
-        </UCard>
-
-        <UCard
-          v-if="state.response.details.aspectPartner || state.response.details.notes"
-          :ui="{ body: 'space-y-3' }"
+        </DictionaryDetailsSection>
+        <DictionaryParadigmView
+          :paradigm="state.response.details.paradigm"
+          :lexeme="state.response.lexeme"
+        />
+        <DictionaryDetailsSection
+          v-if="state.response.details.notes"
+          :title="t.details.notes"
+          data-testid="details-notes"
         >
-          <dl class="space-y-3 text-sm">
-            <div v-if="state.response.details.aspectPartner">
-              <dt class="text-muted">
-                {{ t.details.aspectPartner }}
-              </dt>
-              <dd>
-                <NuxtLink
-                  :to="{ path: '/search', query: { q: state.response.details.aspectPartner } }"
-                  class="font-medium text-primary underline underline-offset-2"
-                  lang="pl"
-                  data-testid="details-aspect-partner"
-                >{{ state.response.details.aspectPartner }}</NuxtLink>
-              </dd>
-            </div>
-            <div v-if="state.response.details.notes">
-              <dt class="text-muted">
-                {{ t.details.notes }}
-              </dt>
-              <dd
-                class="break-words"
-                :lang="state.response.language"
-              >
-                {{ state.response.details.notes }}
-              </dd>
-            </div>
-          </dl>
-        </UCard>
-
-        <UCard class="min-w-0">
-          <template #header>
-            <h2 class="font-medium">
-              {{ t.details.forms }}
-            </h2>
-          </template>
-          <DictionaryParadigmView
-            :paradigm="state.response.details.paradigm"
-            :lexeme="state.response.lexeme"
-          />
-        </UCard>
-      </template>
+          <p
+            class="break-words text-sm leading-6 text-toned"
+            :lang="state.response.language"
+          >
+            {{ state.response.details.notes }}
+          </p>
+        </DictionaryDetailsSection>
+      </UCard>
 
       <div class="flex justify-end">
         <DictionaryReportProblem :targets="reportTargets" />

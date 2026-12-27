@@ -64,7 +64,7 @@ Stop the database with `docker compose stop db`. Your data lives in the `slowko_
 | Script | Purpose |
 | --- | --- |
 | `pnpm dev` | Nuxt dev server |
-| `pnpm build` / `pnpm preview` | Production build and local preview (`node .output/server/index.mjs`) |
+| `pnpm build` / `pnpm preview` | Production build and local preview (`node .output/server/index.mjs`). The build downloads the DM Sans font, so it needs network access |
 | `pnpm build:e2e` | Test-only build with the E2E session route, written to `.output-e2e/`. Never deploy it |
 | `pnpm lint` / `pnpm lint:fix` | ESLint (`@nuxt/eslint`, stylistic formatting, architecture boundary rules) |
 | `pnpm typecheck` | `nuxt typecheck` (vue-tsc over app, server, shared, and config files) |

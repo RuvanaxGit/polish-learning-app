@@ -1,61 +1,26 @@
 <template>
-  <section class="space-y-6">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">
-        {{ t.search.title }}
-      </h1>
-      <p class="text-muted">
-        {{ t.search.subtitle }}
-      </p>
-    </div>
+  <section class="mx-auto max-w-[876px]">
+    <h1 class="mb-5 text-2xl font-semibold tracking-[-0.03em] text-highlighted">
+      {{ t.search.title }}
+    </h1>
 
-    <form
-      role="search"
-      class="flex flex-col gap-2 sm:flex-row sm:items-start"
-      novalidate
-      data-testid="search-form"
-      @submit.prevent="onSubmit"
-    >
-      <UFormField
-        :label="t.search.label"
-        name="q"
-        :error="invalidMessage ?? undefined"
-        class="min-w-0 flex-1"
-      >
-        <UInput
-          v-model="draft"
-          type="search"
-          size="lg"
-          icon="i-lucide-search"
-          lang="pl"
-          :placeholder="t.search.placeholder"
-          autocomplete="off"
-          autocapitalize="off"
-          :spellcheck="false"
-          enterkeyhint="search"
-          class="w-full"
-          data-testid="search-input"
-        />
-      </UFormField>
-      <UButton
-        type="submit"
-        size="lg"
-        icon="i-lucide-search"
-        class="justify-center sm:mt-6"
-        :loading="state.kind === 'loading' && hydrated"
-        :disabled="!hydrated || state.kind === 'loading'"
-        data-testid="search-submit"
-      >
-        {{ t.search.submit }}
-      </UButton>
-    </form>
+    <SearchBox
+      ref="searchBox"
+      v-model="draft"
+      v-model:problem="problem"
+      :label="t.search.label"
+      label-hidden
+      test-id="search"
+      :loading="state.kind === 'loading'"
+      @search="onSearch"
+    />
 
     <div
       :aria-label="t.search.resultsRegion"
       aria-live="polite"
       :aria-busy="state.kind === 'loading'"
       role="region"
-      class="space-y-4"
+      class="mt-8 space-y-4"
       data-testid="search-results"
     >
       <p
@@ -72,8 +37,8 @@
         data-testid="search-loading"
       >
         <span class="sr-only">{{ t.search.loading }}</span>
-        <USkeleton class="h-6 w-1/3" />
-        <USkeleton class="h-40 w-full" />
+        <USkeleton class="h-5 w-1/3" />
+        <USkeleton class="h-96 rounded-[22px]" />
       </div>
 
       <DictionaryLlmLimitAlert
@@ -104,10 +69,10 @@
 
         <div
           v-if="state.response.status === 'no_result'"
-          class="space-y-1"
+          class="space-y-1 rounded-2xl border border-dashed border-default px-5 py-8 text-center"
           data-testid="search-no-result"
         >
-          <p class="font-medium">
+          <p class="font-semibold text-highlighted">
             {{ t.search.noResultsFor }}
             <span lang="pl">“{{ state.response.query.normalized }}”</span>
           </p>
@@ -117,16 +82,26 @@
         </div>
 
         <template v-else>
-          <p
-            class="text-sm text-muted"
-            data-testid="search-results-for"
-          >
-            {{ t.search.resultsFor }}
-            <span
-              class="font-medium text-default"
-              lang="pl"
-            >“{{ state.response.query.normalized }}”</span>
-          </p>
+          <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <p
+              class="min-w-0 break-words text-sm text-muted"
+              data-testid="search-results-for"
+            >
+              {{ t.search.analysisFor }}
+              <strong
+                class="font-semibold text-default"
+                lang="pl"
+              >“{{ state.response.query.normalized }}”</strong>
+            </p>
+            <!-- Not with a suggestion: "zolw" is a misspelling, not an inflected form. -->
+            <p
+              v-if="!state.response.suggestion"
+              class="text-xs text-muted"
+              data-testid="search-form-found"
+            >
+              {{ state.response.analyses.some(analysis => analysis.isLemma) ? t.search.lemmaFound : t.search.formFound }}
+            </p>
+          </div>
 
           <UAlert
             v-if="state.response.translationsUnavailable"
@@ -150,7 +125,6 @@
 </template>
 
 <script setup lang="ts">
-import { LOOKUP_QUERY_MAX_CODE_POINTS } from '#shared/contracts/dictionary-api';
 import type { LookupResponse, TranslationsUnavailable } from '#shared/contracts/dictionary-api';
 import { prepareSearchQuery } from '#shared/dictionary/search-query';
 import type { ApiFailure } from '~/utils/fetch-error';
@@ -170,7 +144,6 @@ type State
 const t = useUiStrings();
 const route = useRoute();
 const router = useRouter();
-const hydrated = useHydrated();
 const { me } = useCurrentUser();
 const { lookup } = useDictionaryApi();
 // Lets the details page link back to these results.
@@ -180,7 +153,7 @@ useHead({ title: `${t.search.title} · ${t.app.name}` });
 
 const routeQuery = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''));
 const draft = ref(routeQuery.value);
-const invalidMessage = ref<string | null>(null);
+const problem = ref<'empty' | 'too_long' | null>(null);
 // Server render shows the loading state for a URL with a query, so hydration doesn't flash "idle".
 const state = ref<State>(routeQuery.value === '' ? { kind: 'idle' } : { kind: 'loading', query: routeQuery.value });
 
@@ -190,11 +163,11 @@ let latestRequest = 0;
 async function run(raw: string) {
   const prepared = prepareSearchQuery(raw);
   if (!prepared.ok) {
-    showInvalid(prepared.reason);
+    problem.value = prepared.reason;
     state.value = { kind: 'idle' };
     return;
   }
-  invalidMessage.value = null;
+  problem.value = null;
   const request = ++latestRequest;
   state.value = { kind: 'loading', query: prepared.query };
   const result = await lookup(prepared.query);
@@ -206,7 +179,7 @@ async function run(raw: string) {
     lastSearch.value = prepared.query;
   }
   else if (result.failure.status === 400) {
-    showInvalid('too_long');
+    problem.value = 'too_long';
     state.value = { kind: 'idle' };
   }
   else {
@@ -214,36 +187,33 @@ async function run(raw: string) {
   }
 }
 
-function showInvalid(reason: 'empty' | 'too_long') {
-  invalidMessage.value = reason === 'empty' ? t.search.invalid.empty : t.search.invalid.tooLong(LOOKUP_QUERY_MAX_CODE_POINTS);
-}
-
-function onSubmit() {
-  const prepared = prepareSearchQuery(draft.value);
-  if (!prepared.ok) {
-    showInvalid(prepared.reason);
-    return;
-  }
-  draft.value = prepared.query;
+/** A checked and prepared query from the search box. */
+function onSearch(query: string) {
+  draft.value = query;
   // The same search is already running: don't send it twice (the button is
   // disabled too, but Enter or a programmatic submit can still reach here).
-  if (state.value.kind === 'loading' && state.value.query === prepared.query) {
+  if (state.value.kind === 'loading' && state.value.query === query) {
     return;
   }
-  if (prepared.query === routeQuery.value) {
+  if (query === routeQuery.value) {
     // Same URL: the watcher won't fire, so an explicit re-submit searches again.
-    void run(prepared.query);
+    void run(query);
   }
   else {
-    void router.push({ path: '/search', query: { q: prepared.query } });
+    void router.push({ path: '/search', query: { q: query } });
   }
 }
+
+const searchBox = useTemplateRef('searchBox');
+useQuickSearch().onFocusRequested(() => {
+  searchBox.value?.select();
+});
 
 watch(routeQuery, (query) => {
   draft.value = query;
   if (query === '') {
     latestRequest++;
-    invalidMessage.value = null;
+    problem.value = null;
     state.value = { kind: 'idle' };
     return;
   }

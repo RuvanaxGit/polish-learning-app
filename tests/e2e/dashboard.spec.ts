@@ -10,6 +10,7 @@ import { saveVocabularyResponseSchema } from '../../shared/contracts/vocabulary'
 import type { VocabularyItemResponse } from '../../shared/contracts/vocabulary';
 import { assertConnectedToTestDatabase } from '../support/reset-database';
 import { requireTestDatabaseUrl } from '../support/test-database';
+import { dueBadge, newCardsToday, openAccountMenu } from './support/shell';
 import { signInAsNewUser } from './support/session';
 
 // Phase 4 step 4.9: the dashboard's review counts and search field (D-18,
@@ -90,7 +91,7 @@ test('a new user sees zero counts, the full allowance, and a link to review', as
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('counts due, not-yet-due learning, and today\'s new allowance like the review page; archived items are not counted', async ({ page }) => {
+test('counts due, not-yet-due learning, and today\'s new allowance like the review page; archived items are not counted', async ({ page, isMobile }) => {
   const [pies, psa] = await seedBoth(page.request);
   if (!pies || !psa) {
     throw new Error('items missing');
@@ -104,6 +105,16 @@ test('counts due, not-yet-due learning, and today\'s new allowance like the revi
   await expectDashboardCounts(page, 1, 1, 18);
   await expect(page.getByTestId('dashboard-nothing-due')).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
+  // The navigation shows the same numbers: one due, and two of twenty new cards used.
+  await expect(dueBadge(page)).toContainText('1 due');
+  if (isMobile) {
+    await openAccountMenu(page, isMobile);
+  }
+  await expect(newCardsToday(page)).toContainText(/2\s*of 20 started/);
+  if (isMobile) {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
   await expectNoHorizontalOverflow(page);
 
   await page.getByTestId('dashboard-start-review').click();
@@ -111,11 +122,19 @@ test('counts due, not-yet-due learning, and today\'s new allowance like the revi
   await expect(page.getByTestId('review-count-due')).toHaveText('1');
   await expect(page.getByTestId('review-count-learning')).toHaveText('1');
   await expect(page.getByTestId('review-count-new')).toHaveText('18');
+  if (isMobile) {
+    // The review session hides the navigation, and the badge with it.
+    await expect(dueBadge(page)).toHaveCount(0);
+  }
+  else {
+    await expect(dueBadge(page)).toContainText('1 due');
+  }
 
   // An archived item's card is suspended and leaves every active count (D-62).
   expect((await send(page.request, 'PATCH', `/api/vocabulary/${psa.id}`, { archived: true })).status()).toBe(200);
   await page.goto('/');
   await expectDashboardCounts(page, 1, 0, 18);
+  await expect(dueBadge(page)).toContainText('1 due');
 });
 
 test('a reached new-card limit shows the limit message', async ({ page }) => {
@@ -128,6 +147,8 @@ test('a reached new-card limit shows the limit message', async ({ page }) => {
 });
 
 test('a failed load shows an error with a working retry', async ({ page }) => {
+  // Set first, so the page does not report the browser's time zone, which loads the counts again.
+  expect((await send(page.request, 'PATCH', '/api/settings', { timezone: 'Europe/Warsaw' })).status()).toBe(200);
   // Fails until the retry: `$fetch` itself retries a failed GET once.
   let fail = true;
   await page.route(url => url.pathname === '/api/review/queue', async (route) => {
@@ -143,6 +164,64 @@ test('a failed load shows an error with a working retry', async ({ page }) => {
   fail = false;
   await error.getByRole('button', { name: 'Try again' }).click();
   await expectDashboardCounts(page, 0, 0, 20);
+});
+
+test('recently saved shows the newest active words, the total, and links to them', async ({ page }) => {
+  await page.goto('/');
+  const recent = page.getByTestId('recently-saved');
+  await expect(recent.getByTestId('recently-saved-empty')).toContainText('No saved words yet.');
+  await expect(recent.getByTestId('recently-saved-all')).toHaveCount(0);
+
+  const [pies, psa] = await seedBoth(page.request);
+  if (!pies || !psa) {
+    throw new Error('items missing');
+  }
+  await page.goto('/');
+  await expect(recent.getByTestId('recently-saved-total')).toHaveText('2 saved words');
+  await expect(recent.getByTestId('recently-saved-item')).toHaveCount(2);
+  await expect(recent.getByTestId('recently-saved-all')).toHaveAttribute('href', '/vocabulary');
+  await expectNoHorizontalOverflow(page);
+  const item = recent.getByTestId('recently-saved-item').filter({ hasText: 'pies' });
+  await expect(item).toContainText('собака');
+  await item.click();
+  await expect(page).toHaveURL(new RegExp(`/vocabulary/${pies.id}$`));
+
+  // Archived words are left out, as in the default vocabulary list.
+  expect((await send(page.request, 'PATCH', `/api/vocabulary/${psa.id}`, { archived: true })).status()).toBe(200);
+  await page.goto('/');
+  await expect(recent.getByTestId('recently-saved-total')).toHaveText('1 saved word');
+});
+
+test('a failed load of the recent words has its own retry and leaves the counts alone', async ({ page }) => {
+  let fail = true;
+  const queries: string[] = [];
+  await page.route(url => url.pathname === '/api/vocabulary', async (route) => {
+    queries.push(new URL(route.request().url()).search);
+    if (fail) {
+      await route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x' } } });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+  const error = page.getByTestId('recently-saved-error');
+  await expect(error).toContainText('Could not load your vocabulary.');
+  await expectDashboardCounts(page, 0, 0, 20);
+  fail = false;
+  await error.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByTestId('recently-saved-empty')).toBeVisible();
+  // Only the few items it shows are requested.
+  expect(new Set(queries)).toEqual(new Set(['?sort=added&limit=3']));
+});
+
+test('the greeting shows today\'s date in the learner\'s time zone', async ({ page }) => {
+  // 26 hours apart, so their dates always differ.
+  for (const timezone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+    expect((await send(page.request, 'PATCH', '/api/settings', { timezone })).status()).toBe(200);
+    await page.goto('/');
+    const day = new Intl.DateTimeFormat('en', { day: 'numeric', timeZone: timezone }).format(new Date());
+    await expect(page.getByTestId('dashboard-date')).toHaveText(new RegExp(`^[A-Z][a-z]+day, ${day} [A-Z][a-z]+$`));
+  }
 });
 
 test('the search field opens the search page with the query', async ({ page }) => {

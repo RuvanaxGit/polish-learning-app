@@ -7,11 +7,11 @@
     <div class="space-y-1">
       <h3
         :id="headingId"
-        class="font-medium"
+        class="text-sm font-semibold text-default"
       >
         {{ t.vocabulary.save.heading }}
       </h3>
-      <p class="text-sm text-muted">
+      <p class="text-xs text-muted">
         {{ formReading ? t.vocabulary.save.help : t.vocabulary.save.helpLemmaOnly }}
       </p>
     </div>
@@ -22,7 +22,12 @@
       :items="modeItems"
       variant="card"
       orientation="horizontal"
-      :ui="{ fieldset: 'flex-col gap-2 sm:flex-row', item: 'flex-1' }"
+      :ui="{
+        fieldset: 'grid gap-2 sm:grid-cols-3',
+        item: 'min-h-16 items-center bg-default p-3 has-data-[state=checked]:border-primary-400 has-data-[state=checked]:bg-default has-data-[state=checked]:ring-2 has-data-[state=checked]:ring-primary-100',
+        label: 'text-xs font-semibold',
+        description: 'mt-0.5 break-words text-xs',
+      }"
       :aria-labelledby="headingId"
       data-testid="save-mode"
     />
@@ -76,10 +81,12 @@
       data-testid="save-error"
     />
 
-    <div class="flex justify-end">
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+      <!-- Other actions of the result, beside the save button. -->
+      <slot name="actions" />
       <UButton
         icon="i-lucide-bookmark"
-        class="w-full justify-center sm:w-auto"
+        class="justify-center px-5"
         :loading="saving"
         :disabled="!hydrated || saving || translationProblem !== null || translation.trim() === ''"
         data-testid="save-submit"

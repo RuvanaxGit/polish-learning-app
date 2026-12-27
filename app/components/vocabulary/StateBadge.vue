@@ -2,6 +2,8 @@
   <UBadge
     :color="colors[state]"
     variant="soft"
+    size="sm"
+    class="rounded-full px-2.5 font-semibold"
     data-testid="card-state"
     :data-state="state"
   >

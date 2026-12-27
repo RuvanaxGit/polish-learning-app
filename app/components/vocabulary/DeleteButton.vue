@@ -1,13 +1,15 @@
 <template>
   <UModal
     v-model:open="open"
-    :title="t.vocabulary.delete.title"
     :description="t.vocabulary.delete.description(item.frontText)"
+    :close="false"
+    :ui="{ content: 'max-w-sm divide-y-0', header: 'p-6 pb-0', wrapper: 'pe-0', title: 'text-lg', description: 'mt-2 leading-6', body: 'flex-none px-6 pb-0 pt-4', footer: 'p-6' }"
   >
     <UButton
       icon="i-lucide-trash-2"
-      color="error"
+      :color="compact ? 'neutral' : 'error'"
       :variant="compact ? 'ghost' : 'outline'"
+      :class="compact ? 'text-dimmed hover:bg-error-50 hover:text-error-600' : ''"
       :aria-label="t.vocabulary.delete.openFor(item.frontText)"
       :disabled="!hydrated"
       data-testid="delete-open"
@@ -15,9 +17,24 @@
       <span v-if="!compact">{{ t.vocabulary.delete.open }}</span>
     </UButton>
 
-    <template #body>
+    <template #title>
+      <span
+        class="mb-5 grid size-10 place-items-center rounded-xl bg-error-50 text-error-600"
+        aria-hidden="true"
+      >
+        <UIcon
+          name="i-lucide-trash-2"
+          class="size-5"
+        />
+      </span>
+      {{ t.vocabulary.delete.title }}
+    </template>
+
+    <template
+      v-if="failed"
+      #body
+    >
       <UAlert
-        v-if="failed"
         color="error"
         variant="subtle"
         icon="i-lucide-circle-alert"
@@ -30,7 +47,7 @@
       <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <UButton
           color="neutral"
-          variant="ghost"
+          variant="outline"
           class="justify-center"
           @click="close"
         >
@@ -38,7 +55,6 @@
         </UButton>
         <UButton
           color="error"
-          icon="i-lucide-trash-2"
           class="justify-center"
           :loading="deleting"
           :disabled="deleting"

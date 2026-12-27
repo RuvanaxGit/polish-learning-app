@@ -57,11 +57,17 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 }
 
-test('reviews a lemma and a form card with the keyboard and by tapping, then shows "All done for now"', async ({ page }) => {
+test('reviews a lemma and a form card with the keyboard and by tapping, then shows "All done for now"', async ({ page, isMobile }) => {
   await seed(page.request, 'both');
   const answers = recordAnswers(page);
   await page.goto('/review');
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Review' })).toHaveAttribute('aria-current', 'page');
+  if (isMobile) {
+    // The session has the whole screen (Figma); "End review" leads out of it.
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+  }
+  else {
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Review' })).toHaveAttribute('aria-current', 'page');
+  }
   await expect(page.getByTestId('review-count-new')).toHaveText('20');
   await expect(page.getByTestId('review-back')).toHaveCount(0);
 
@@ -96,6 +102,8 @@ test('reviews a lemma and a form card with the keyboard and by tapping, then sho
     await expect(page.getByTestId('review-rate-1').getByTestId('review-interval')).toHaveText('1m');
     await expect(page.getByTestId('review-rate-3').getByTestId('review-interval')).toHaveText('10m');
     await expect(page.getByTestId('review-rate-4').getByTestId('review-interval')).toHaveText(/^\d+d$/);
+    // All ratings in reach without scrolling.
+    await expect(page.getByTestId('review-rate-4')).toBeInViewport({ ratio: 1 });
     await expectNoHorizontalOverflow(page);
 
     if (useKeyboard) {

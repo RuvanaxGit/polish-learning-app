@@ -60,6 +60,30 @@ export function cardDueLabel(t: UiStrings, card: Pick<CardSummaryResponse, 'stat
   return formatDueIn(card.dueAt, now, timeZone) ?? t.vocabulary.due.now;
 }
 
+/**
+ * When something happened, relative to `now`: "5 minutes ago", "3 hours ago",
+ * "Yesterday", "4 days ago", or the date from a week on.
+ */
+export function formatAgo(iso: string, now: Date, timeZone: string | undefined): string {
+  const date = new Date(iso);
+  // The server's clock can be slightly ahead of the browser's.
+  const diff = Math.max(0, now.getTime() - date.getTime());
+  const days = localDayNumber(now, timeZone) - localDayNumber(date, timeZone);
+  if (days <= 0) {
+    return capitalize(diff < HOUR_MS
+      ? relative.format(-Math.max(1, Math.floor(diff / 60_000)), 'minute')
+      : relative.format(-Math.floor(diff / HOUR_MS), 'hour'));
+  }
+  return days < 7 ? capitalize(relative.format(-days, 'day')) : formatDate(iso, timeZone);
+}
+
+/** "Tuesday, 18 June". Put together here, so the server and every browser give the same text. */
+export function formatToday(now: Date, timeZone: string | undefined): string {
+  const parts = formatter({ weekday: 'long', day: 'numeric', month: 'long' }, timeZone).formatToParts(now);
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? '';
+  return `${part('weekday')}, ${part('day')} ${part('month')}`;
+}
+
 /** "Dec 24, 2026". */
 export function formatDate(iso: string, timeZone: string | undefined): string {
   return formatter({ dateStyle: 'medium' }, timeZone).format(new Date(iso));

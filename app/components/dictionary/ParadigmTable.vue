@@ -2,7 +2,8 @@
   <div class="space-y-2">
     <h3
       :id="headingId"
-      class="font-medium"
+      class="text-sm font-medium text-default"
+      :class="titleHidden ? 'sr-only' : ''"
     >
       {{ title }}
     </h3>
@@ -10,7 +11,7 @@
          `relative` makes it the containing block of the absolutely positioned
          sr-only labels inside, so they are clipped and can't widen the page. -->
     <div
-      class="relative max-w-full overflow-x-auto rounded-md border border-default"
+      class="relative max-w-full overflow-x-auto rounded-xl border border-default"
       role="region"
       :aria-labelledby="headingId"
       tabindex="0"
@@ -84,6 +85,8 @@ import type { ParadigmTableRow } from '~/utils/paradigm-tables';
 
 const props = defineProps<{
   title: string;
+  /** The section around the table already shows the same title. */
+  titleHidden?: boolean;
   rowHeader: string;
   columns: readonly Readonly<{ key: string; label: string }>[];
   rows: readonly ParadigmTableRow[];

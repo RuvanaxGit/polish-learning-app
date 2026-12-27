@@ -1,79 +1,44 @@
 <template>
-  <div class="min-h-dvh flex flex-col bg-default">
-    <header class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
-      <div class="mx-auto flex h-14 max-w-3xl items-center gap-1 px-4">
-        <NuxtLink
-          to="/"
-          class="mr-auto rounded-md text-lg font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-primary"
-          lang="pl"
-        >
-          {{ t.app.name }}
-        </NuxtLink>
-        <nav
-          :aria-label="t.nav.label"
-          class="flex items-center gap-1"
-        >
-          <UButton
-            v-for="link in links"
-            :key="link.to"
-            :to="link.to"
-            :icon="link.icon"
-            :aria-label="link.label"
-            :aria-current="isActive(link) ? 'page' : undefined"
-            :variant="isActive(link) ? 'soft' : 'ghost'"
-            color="neutral"
-          >
-            <span class="hidden md:inline">{{ link.label }}</span>
-          </UButton>
-        </nav>
-        <UButton
-          icon="i-lucide-log-out"
-          color="neutral"
-          variant="ghost"
-          :aria-label="t.nav.signOut"
-          :loading="signingOut"
-          :disabled="!hydrated"
-          data-testid="sign-out"
-          @click="onSignOut"
-        >
-          <span class="hidden md:inline">{{ t.nav.signOut }}</span>
-        </UButton>
-      </div>
-    </header>
-    <main class="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
-      <slot />
-    </main>
+  <div class="min-h-dvh">
+    <ShellAppSidebar />
+    <div class="lg:pl-62.5">
+      <ShellAppTopbar :class="fullScreen ? 'max-lg:hidden' : ''" />
+      <!-- Pages set their own maximum width. The bottom padding clears the tab bar,
+           which the review page does not have. -->
+      <main
+        :class="fullScreen
+          ? 'flex min-h-dvh flex-col px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-[max(12px,env(safe-area-inset-top))] sm:px-6 lg:block lg:min-h-0 lg:px-8 lg:pb-10 lg:pt-1'
+          : 'px-5 pb-28 pt-6 md:px-8 md:pt-8 lg:pb-12 xl:px-10'"
+      >
+        <slot />
+      </main>
+    </div>
+    <ShellMobileNav v-if="!fullScreen" />
   </div>
 </template>
 
 <script setup lang="ts">
-const t = useUiStrings();
 const route = useRoute();
-const { signOut } = useAuth();
-const hydrated = useHydrated();
+const { me } = useCurrentUser();
+const { load } = useReviewCounts();
 
-// Only pages that exist are linked; unbuilt features get no nav entry (D-20 rule).
-const links = [
-  { label: t.nav.dashboard, icon: 'i-lucide-layout-dashboard', to: '/', section: [] },
-  // Dictionary entries are reached from search results, so they belong to the Search section.
-  { label: t.nav.search, icon: 'i-lucide-search', to: '/search', section: ['/dictionary/'] },
-  { label: t.nav.vocabulary, icon: 'i-lucide-bookmark', to: '/vocabulary', section: ['/vocabulary/'] },
-  { label: t.nav.review, icon: 'i-lucide-layers', to: '/review', section: [] },
-  { label: t.nav.settings, icon: 'i-lucide-settings', to: '/settings', section: [] },
-];
+/** Below `lg`, a review session has the whole screen; "End review" leads out of it. */
+const fullScreen = computed(() => route.path === '/review');
 
-function isActive(link: (typeof links)[number]): boolean {
-  return route.path === link.to || link.section.some(prefix => route.path.startsWith(prefix));
-}
-
-const signingOut = ref(false);
-async function onSignOut() {
-  signingOut.value = true;
-  try {
-    await signOut();
-  }
-  finally {
-    signingOut.value = false;
+// Browser only, so the counts are fresh on every visit. The review page
+// publishes the counts of its own queue.
+function refreshCounts() {
+  if (route.path !== '/review') {
+    void load();
   }
 }
+
+onMounted(refreshCounts);
+watch(() => route.path, refreshCounts);
+// Both settings change today's numbers. `me` is null while signing out.
+watch(() => [me.value?.settings.dailyNewLimit, me.value?.settings.effectiveTimezone], () => {
+  if (me.value) {
+    refreshCounts();
+  }
+});
 </script>

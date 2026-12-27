@@ -1,12 +1,23 @@
 <template>
-  <section class="mx-auto max-w-xl space-y-6">
-    <header class="flex flex-wrap items-end justify-between gap-3">
-      <h1 class="text-2xl font-semibold">
-        {{ t.review.title }}
-      </h1>
+  <section class="mx-auto flex w-full max-w-[780px] flex-1 flex-col">
+    <h1 class="sr-only">
+      {{ t.review.title }}
+    </h1>
+    <div class="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-3 sm:mb-5">
+      <UButton
+        to="/"
+        icon="i-lucide-x"
+        color="neutral"
+        variant="link"
+        class="-ml-2.5"
+        data-testid="review-end"
+      >
+        {{ t.review.end }}
+      </UButton>
+      <!-- Today's counts in place of the prototype's "1 / 12": the queue has no session total. -->
       <dl
         v-if="queue"
-        class="flex gap-4 text-sm"
+        class="flex gap-3 text-sm sm:gap-4"
         :aria-label="t.review.counts.label"
         data-testid="review-counts"
       >
@@ -19,24 +30,23 @@
             {{ count.label }}
           </dt>
           <dd
-            class="font-semibold tabular-nums"
+            class="font-semibold text-default tabular-nums"
             :data-testid="`review-count-${count.key}`"
           >
             {{ count.value }}
           </dd>
         </div>
       </dl>
-    </header>
+    </div>
 
     <div
       v-if="status === 'loading'"
-      class="space-y-4"
+      class="flex flex-1 flex-col"
       aria-busy="true"
       data-testid="review-loading"
     >
       <span class="sr-only">{{ t.review.loading }}</span>
-      <USkeleton class="h-56 w-full" />
-      <USkeleton class="h-12 w-full" />
+      <USkeleton class="flex-1 rounded-[22px] sm:rounded-[26px] lg:h-[390px] lg:flex-none" />
     </div>
 
     <UAlert
@@ -62,7 +72,10 @@
       data-testid="review-timezone"
     />
 
-    <template v-else-if="queue">
+    <div
+      v-else-if="queue"
+      class="flex flex-1 flex-col gap-3 sm:gap-5"
+    >
       <UAlert
         v-if="notice"
         color="warning"
@@ -75,15 +88,27 @@
         @update:open="notice = null"
       />
 
-      <div
-        v-if="current"
-        class="space-y-4"
-      >
+      <template v-if="current">
         <ReviewCard
           :card="current"
           :revealed="revealed"
           :current-language="currentLanguage"
-        />
+        >
+          <template #action>
+            <UButton
+              size="xl"
+              class="mx-auto flex w-full max-w-xs justify-center"
+              :disabled="!hydrated"
+              data-testid="review-reveal"
+              @click="reveal"
+            >
+              {{ t.review.reveal }}
+            </UButton>
+            <p class="mt-2 hidden text-center text-[11px] text-muted sm:block">
+              {{ t.review.revealHint }}
+            </p>
+          </template>
+        </ReviewCard>
 
         <UAlert
           v-if="failedRequest"
@@ -98,9 +123,9 @@
 
         <div
           v-if="revealed"
-          class="space-y-2"
+          class="shrink-0 animate-reveal"
         >
-          <p class="text-center text-sm text-muted">
+          <p class="mb-2 text-center text-xs font-medium text-muted sm:mb-3">
             {{ t.review.ratePrompt }}
           </p>
           <ReviewRatingButtons
@@ -111,62 +136,49 @@
             @rate="onRate"
           />
         </div>
-        <UButton
-          v-else
-          size="xl"
-          block
-          :disabled="!hydrated"
-          data-testid="review-reveal"
-          @click="reveal"
-        >
-          {{ t.review.reveal }}
-          <template #trailing>
-            <UKbd
-              :value="t.review.revealHint"
-              class="hidden sm:inline-flex"
-            />
-          </template>
-        </UButton>
-      </div>
+      </template>
 
       <UCard
         v-else
-        :ui="{ body: 'space-y-4 py-8 text-center' }"
+        :ui="{ root: 'sm:rounded-[26px]', body: 'px-6 py-12 text-center sm:py-16' }"
         :data-testid="hasNoCards ? 'review-empty' : 'review-done'"
       >
-        <UIcon
-          :name="hasNoCards ? 'i-lucide-inbox' : 'i-lucide-circle-check'"
-          class="mx-auto size-10 text-primary"
-        />
-        <div class="space-y-1">
-          <h2 class="text-xl font-semibold">
-            {{ hasNoCards ? t.review.empty.title : t.review.done.title }}
-          </h2>
-          <p class="text-muted">
-            {{ hasNoCards ? t.review.empty.description : t.review.done.description }}
-          </p>
-        </div>
+        <span
+          class="mx-auto grid size-12 place-items-center rounded-2xl bg-primary-50 text-primary"
+          aria-hidden="true"
+        >
+          <UIcon
+            :name="hasNoCards ? 'i-lucide-inbox' : 'i-lucide-circle-check'"
+            class="size-5.5"
+          />
+        </span>
+        <h2 class="mt-5 text-xl font-semibold tracking-[-0.02em] text-highlighted">
+          {{ hasNoCards ? t.review.empty.title : t.review.done.title }}
+        </h2>
+        <p class="mt-2 text-sm leading-6 text-muted">
+          {{ hasNoCards ? t.review.empty.description : t.review.done.description }}
+        </p>
         <p
           v-if="queue.nextDueAt"
-          class="text-sm"
+          class="mt-4 text-sm font-medium text-default"
           data-testid="review-next-due"
         >
-          <span class="text-muted">{{ t.review.nextDue }}:</span>
+          <span class="font-normal text-muted">{{ t.review.nextDue }}:</span>
           {{ ' ' }}
           <span :title="formatDateTime(queue.nextDueAt, timeZone)">{{ formatDueIn(queue.nextDueAt, new Date(queue.now), timeZone) ?? formatDateTime(queue.nextDueAt, timeZone) }}</span>
         </p>
         <p
           v-if="queue.counts.newRemaining === 0"
-          class="text-sm text-muted"
+          class="mt-4 text-sm text-muted"
           data-testid="review-limit-reached"
         >
           {{ t.review.limitReached }}
         </p>
-        <div class="flex flex-col justify-center gap-2 sm:flex-row">
+        <div class="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
           <UButton
             to="/search"
             icon="i-lucide-search"
-            class="justify-center"
+            class="justify-center px-5"
           >
             {{ t.review.goToSearch }}
           </UButton>
@@ -176,13 +188,13 @@
             icon="i-lucide-settings"
             color="neutral"
             variant="outline"
-            class="justify-center"
+            class="justify-center px-5"
           >
             {{ t.review.goToSettings }}
           </UButton>
         </div>
       </UCard>
-    </template>
+    </div>
   </section>
 </template>
 
@@ -209,6 +221,7 @@ const t = useUiStrings();
 const hydrated = useHydrated();
 const { me } = useCurrentUser();
 const api = useReviewApi();
+const reviewCounts = useReviewCounts();
 
 useHead({ title: `${t.review.title} · ${t.app.name}` });
 
@@ -261,6 +274,8 @@ function applyQueue(next: ReviewQueueResponse, requestSequence: number) {
     noteSeen(card.cardId, card.version);
   }
   queue.value = { ...next, cards };
+  // The navigation shows the same numbers, without a request of its own.
+  reviewCounts.set(next.counts);
   status.value = 'ready';
 }
 

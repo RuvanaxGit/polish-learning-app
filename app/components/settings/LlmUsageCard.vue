@@ -4,10 +4,10 @@
     data-testid="usage-card"
   >
     <template #header>
-      <h2 class="font-medium">
+      <h2 class="font-semibold tracking-[-0.02em] text-highlighted">
         {{ t.settings.usage.heading }}
       </h2>
-      <p class="text-sm text-muted">
+      <p class="mt-1 text-sm text-muted">
         {{ t.settings.usage.description }}
       </p>
     </template>
@@ -36,7 +36,7 @@
         class="space-y-1"
         :data-testid="`usage-${row.key}`"
       >
-        <div class="flex flex-wrap items-baseline justify-between gap-x-2">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-2 text-sm text-default">
           <span
             :id="`${idPrefix}-${row.key}`"
             class="font-medium"

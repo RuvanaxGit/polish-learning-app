@@ -28,3 +28,21 @@ export function useAuth() {
 
   return { signInWithGoogle, signOut };
 }
+
+/** Sign-out with a pending state, for the menus that offer it. */
+export function useSignOut() {
+  const { signOut } = useAuth();
+  const signingOut = ref(false);
+
+  async function onSignOut() {
+    signingOut.value = true;
+    try {
+      await signOut();
+    }
+    finally {
+      signingOut.value = false;
+    }
+  }
+
+  return { signingOut, onSignOut };
+}

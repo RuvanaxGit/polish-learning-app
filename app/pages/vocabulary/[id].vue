@@ -1,11 +1,11 @@
 <template>
-  <section class="space-y-6">
+  <section class="mx-auto max-w-[856px] space-y-5">
     <UButton
       :to="lastList"
       icon="i-lucide-arrow-left"
       color="neutral"
       variant="link"
-      class="-ml-2"
+      class="-ml-2.5"
       data-testid="item-back"
     >
       {{ t.vocabulary.detail.back }}
@@ -20,9 +20,8 @@
       <h1 class="sr-only">
         {{ t.vocabulary.detail.loading }}
       </h1>
-      <USkeleton class="h-8 w-1/2" />
-      <USkeleton class="h-40 w-full" />
-      <USkeleton class="h-32 w-full" />
+      <USkeleton class="h-64 rounded-[22px]" />
+      <USkeleton class="h-72 rounded-[22px]" />
     </div>
 
     <div
@@ -30,7 +29,7 @@
       class="space-y-2"
       data-testid="item-not-found"
     >
-      <h1 class="text-2xl font-semibold">
+      <h1 class="page-title">
         {{ t.vocabulary.detail.notFound }}
       </h1>
       <p class="text-muted">
@@ -50,56 +49,82 @@
     />
 
     <template v-else-if="state.kind === 'ready' && item">
-      <header class="space-y-2">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="min-w-0 space-y-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1
-                class="break-words text-3xl font-semibold"
-                lang="pl"
-                data-testid="item-front"
-              >
-                {{ item.frontText }}
-              </h1>
-              <UBadge
-                color="primary"
-                variant="soft"
-                data-testid="item-kind"
-              >
-                {{ t.vocabulary.kind[item.kind] }}
-              </UBadge>
-              <UBadge
-                v-if="item.archivedAt"
-                color="neutral"
-                variant="outline"
-                data-testid="archived-badge"
-              >
-                {{ t.vocabulary.archived }}
-              </UBadge>
-            </div>
-            <p class="text-muted">
-              {{ lexemeLabel(t, item) }}
-            </p>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <UButton
-              :icon="item.archivedAt ? 'i-lucide-archive-restore' : 'i-lucide-archive'"
-              color="neutral"
-              variant="outline"
-              :loading="archiving"
-              :disabled="!hydrated || archiving"
-              data-testid="item-archive"
-              @click="onArchive"
-            >
-              {{ item.archivedAt ? t.vocabulary.detail.restore : t.vocabulary.detail.archive }}
-            </UButton>
-            <VocabularyDeleteButton
-              :item="item"
-              @deleted="onDeleted"
-            />
-          </div>
+      <UCard
+        as="header"
+        :ui="{ body: 'p-6 sm:p-8' }"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <UBadge
+            variant="subtle"
+            size="sm"
+            class="px-2.5"
+            data-testid="item-kind"
+          >
+            {{ t.vocabulary.kind[item.kind] }}
+          </UBadge>
+          <DictionaryLexemeTags :lexeme="item" />
+          <VocabularyArchivedBadge v-if="item.archivedAt" />
         </div>
-      </header>
+        <h1
+          class="mt-3 break-words text-4xl/tight font-semibold tracking-[-0.045em] text-highlighted sm:text-5xl/tight"
+          lang="pl"
+          data-testid="item-front"
+        >
+          {{ item.frontText }}
+        </h1>
+        <p
+          class="mt-3 break-words text-xl text-toned"
+          :lang="item.translationLanguage"
+          data-testid="item-saved-translation"
+        >
+          {{ item.translation }}
+        </p>
+        <div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+          <UBadge
+            :color="item.translationLanguage === currentLanguage ? 'neutral' : 'warning'"
+            variant="soft"
+            size="sm"
+            data-testid="language-badge"
+          >
+            {{ t.languages[item.translationLanguage] }}
+          </UBadge>
+          <span data-testid="item-translation-source">{{ t.vocabulary.detail.source[item.translationSource] }}</span>
+        </div>
+
+        <div
+          v-if="currentLanguage && item.translationLanguage !== currentLanguage"
+          class="mt-6 flex flex-col gap-3 rounded-xl bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between"
+          data-testid="convert-offer"
+        >
+          <p class="text-sm text-default">
+            {{ t.vocabulary.convert.offer(t.languages[item.translationLanguage], t.languages[currentLanguage]) }}
+          </p>
+          <VocabularyConvertTranslation
+            :item-id="item.id"
+            :language="currentLanguage"
+            @converted="onConverted"
+            @stale="onStale"
+          />
+        </div>
+
+        <div class="mt-6 flex flex-wrap gap-2 border-t border-default/70 pt-5">
+          <UButton
+            :icon="item.archivedAt ? 'i-lucide-archive-restore' : 'i-lucide-archive'"
+            color="neutral"
+            variant="outline"
+            :loading="archiving"
+            :disabled="!hydrated || archiving"
+            data-testid="item-archive"
+            @click="onArchive"
+          >
+            {{ item.archivedAt ? t.vocabulary.detail.restore : t.vocabulary.detail.archive }}
+          </UButton>
+          <VocabularyDeleteButton
+            :item="item"
+            @deleted="onDeleted"
+          />
+        </div>
+      </UCard>
 
       <UAlert
         v-if="notice"
@@ -121,41 +146,10 @@
         data-testid="item-archived-notice"
       />
 
-      <UCard :ui="{ body: 'space-y-4' }">
-        <template #header>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-medium">
-              {{ t.vocabulary.detail.translation }}
-            </h2>
-            <div class="flex flex-wrap items-center gap-2 text-sm text-muted">
-              <UBadge
-                :color="item.translationLanguage === currentLanguage ? 'neutral' : 'warning'"
-                variant="outline"
-                data-testid="language-badge"
-              >
-                {{ t.languages[item.translationLanguage] }}
-              </UBadge>
-              <span data-testid="item-translation-source">{{ t.vocabulary.detail.source[item.translationSource] }}</span>
-            </div>
-          </div>
-        </template>
-
-        <div
-          v-if="currentLanguage && item.translationLanguage !== currentLanguage"
-          class="flex flex-col gap-3 rounded-lg bg-elevated p-3 sm:flex-row sm:items-center sm:justify-between"
-          data-testid="convert-offer"
-        >
-          <p class="text-sm">
-            {{ t.vocabulary.convert.offer(t.languages[item.translationLanguage], t.languages[currentLanguage]) }}
-          </p>
-          <VocabularyConvertTranslation
-            :item-id="item.id"
-            :language="currentLanguage"
-            @converted="onConverted"
-            @stale="onStale"
-          />
-        </div>
-
+      <UCard :ui="{ body: 'p-6 sm:p-8' }">
+        <h2 class="mb-5 text-sm font-semibold text-highlighted">
+          {{ t.vocabulary.detail.edit }}
+        </h2>
         <form
           class="space-y-4"
           novalidate
@@ -163,7 +157,7 @@
           @submit.prevent="onSaveEdit"
         >
           <UFormField
-            :label="t.vocabulary.detail.edit"
+            :label="t.vocabulary.detail.translation"
             :error="translationTooLong ? t.vocabulary.save.translationTooLong(VOCABULARY_TRANSLATION_MAX_LENGTH) : undefined"
           >
             <UInput
@@ -203,26 +197,79 @@
         </form>
       </UCard>
 
-      <div class="grid gap-6 md:grid-cols-2">
-        <UCard :ui="{ body: 'space-y-3' }">
-          <template #header>
-            <h2 class="font-medium">
-              {{ t.vocabulary.detail.grammar }}
-            </h2>
-          </template>
+      <UCard :ui="{ body: 'px-6 py-0 sm:px-8 sm:py-0' }">
+        <DictionaryDetailsSection
+          :title="t.vocabulary.detail.card"
+          open
+        >
+          <dl
+            class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-6"
+            data-testid="item-card"
+          >
+            <div class="rounded-xl bg-slate-50 p-4 sm:col-span-2">
+              <dt class="text-xs text-muted">
+                {{ t.vocabulary.detail.cardState }}
+              </dt>
+              <dd class="mt-1.5">
+                <VocabularyStateBadge :state="item.card.state" />
+              </dd>
+            </div>
+            <div class="rounded-xl bg-slate-50 p-4 sm:col-span-2">
+              <dt class="text-xs text-muted">
+                {{ t.vocabulary.detail.nextReview }}
+              </dt>
+              <dd
+                class="mt-1.5 font-medium text-default"
+                :title="item.card.state === 'new' ? undefined : formatDateTime(item.card.dueAt, timeZone)"
+                data-testid="item-due"
+              >
+                {{ cardDueLabel(t, item.card, now, timeZone) }}
+              </dd>
+            </div>
+            <div class="col-span-2 rounded-xl bg-slate-50 p-4">
+              <dt class="text-xs text-muted">
+                {{ t.vocabulary.detail.lastReview }}
+              </dt>
+              <dd class="mt-1.5 font-medium text-default">
+                {{ item.card.lastReviewAt ? formatDateTime(item.card.lastReviewAt, timeZone) : t.vocabulary.detail.never }}
+              </dd>
+            </div>
+            <div class="rounded-xl bg-slate-50 p-4 sm:col-span-3">
+              <dt class="text-xs text-muted">
+                {{ t.vocabulary.detail.reps }}
+              </dt>
+              <dd class="mt-1.5 font-medium text-default tabular-nums">
+                {{ item.card.reps }}
+              </dd>
+            </div>
+            <div class="rounded-xl bg-slate-50 p-4 sm:col-span-3">
+              <dt class="text-xs text-muted">
+                {{ t.vocabulary.detail.lapses }}
+              </dt>
+              <dd class="mt-1.5 font-medium text-default tabular-nums">
+                {{ item.card.lapses }}
+              </dd>
+            </div>
+          </dl>
+        </DictionaryDetailsSection>
+
+        <DictionaryDetailsSection
+          :title="t.vocabulary.detail.grammar"
+          open
+        >
           <p class="text-sm">
             <span class="text-muted">{{ item.kind === 'form' ? t.vocabulary.detail.formOf : t.vocabulary.detail.dictionaryEntry }}:</span>
             {{ ' ' }}
             <NuxtLink
               :to="`/dictionary/${item.lexemeId}`"
-              class="font-medium text-primary underline underline-offset-2"
+              class="rounded-sm font-medium text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
               lang="pl"
               data-testid="item-lemma"
             >{{ item.lemma }}</NuxtLink>
           </p>
           <div
             v-if="item.formTags"
-            class="space-y-2"
+            class="mt-4 space-y-2"
           >
             <p class="text-sm text-muted">
               {{ t.vocabulary.detail.readings }}
@@ -233,97 +280,41 @@
               :tags="tags"
             />
           </div>
-        </UCard>
+        </DictionaryDetailsSection>
 
-        <UCard>
-          <template #header>
-            <h2 class="font-medium">
-              {{ t.vocabulary.detail.card }}
-            </h2>
-          </template>
-          <dl
-            class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm"
-            data-testid="item-card"
+        <DictionaryDetailsSection
+          :title="t.vocabulary.detail.history"
+          :badge="state.response.reviews.length > 0 ? String(state.response.reviews.length) : undefined"
+          open
+        >
+          <p
+            v-if="state.response.reviews.length === 0"
+            class="text-sm text-muted"
+            data-testid="item-no-history"
           >
-            <div>
-              <dt class="text-muted">
-                {{ t.vocabulary.detail.cardState }}
-              </dt>
-              <dd>
-                <VocabularyStateBadge :state="item.card.state" />
-              </dd>
-            </div>
-            <div>
-              <dt class="text-muted">
-                {{ t.vocabulary.detail.nextReview }}
-              </dt>
-              <dd
-                :title="item.card.state === 'new' ? undefined : formatDateTime(item.card.dueAt, timeZone)"
-                data-testid="item-due"
-              >
-                {{ cardDueLabel(t, item.card, now, timeZone) }}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-muted">
-                {{ t.vocabulary.detail.reps }}
-              </dt>
-              <dd class="tabular-nums">
-                {{ item.card.reps }}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-muted">
-                {{ t.vocabulary.detail.lapses }}
-              </dt>
-              <dd class="tabular-nums">
-                {{ item.card.lapses }}
-              </dd>
-            </div>
-            <div class="col-span-2">
-              <dt class="text-muted">
-                {{ t.vocabulary.detail.lastReview }}
-              </dt>
-              <dd>
-                {{ item.card.lastReviewAt ? formatDateTime(item.card.lastReviewAt, timeZone) : t.vocabulary.detail.never }}
-              </dd>
-            </div>
-          </dl>
-        </UCard>
-      </div>
-
-      <UCard :ui="{ body: state.response.reviews.length > 0 ? 'p-0 sm:p-0' : undefined }">
-        <template #header>
-          <h2 class="font-medium">
-            {{ t.vocabulary.detail.history }}
-          </h2>
-        </template>
-        <p
-          v-if="state.response.reviews.length === 0"
-          class="text-sm text-muted"
-          data-testid="item-no-history"
-        >
-          {{ t.vocabulary.detail.noHistory }}
-        </p>
-        <UTable
-          v-else
-          :data="state.response.reviews"
-          :columns="historyColumns"
-          data-testid="item-history"
-        >
-          <template #date-cell="{ row }">
-            {{ formatDateTime(row.original.reviewedAt, timeZone) }}
-          </template>
-          <template #rating-cell="{ row }">
-            {{ t.review.ratings[row.original.rating] }}
-          </template>
-          <template #state-cell="{ row }">
-            {{ t.vocabulary.state[row.original.stateBefore] }} → {{ t.vocabulary.state[row.original.stateAfter] }}
-          </template>
-          <template #next-cell="{ row }">
-            {{ formatDateTime(row.original.dueAfter, timeZone) }}
-          </template>
-        </UTable>
+            {{ t.vocabulary.detail.noHistory }}
+          </p>
+          <UTable
+            v-else
+            :data="state.response.reviews"
+            :columns="historyColumns"
+            :ui="{ root: 'rounded-xl border border-default', thead: 'bg-slate-50', th: 'px-3 py-2.5 text-xs font-medium text-muted sm:px-4', td: 'px-3 py-2.5 text-default sm:px-4' }"
+            data-testid="item-history"
+          >
+            <template #date-cell="{ row }">
+              {{ formatDateTime(row.original.reviewedAt, timeZone) }}
+            </template>
+            <template #rating-cell="{ row }">
+              {{ t.review.ratings[row.original.rating] }}
+            </template>
+            <template #state-cell="{ row }">
+              {{ t.vocabulary.state[row.original.stateBefore] }} → {{ t.vocabulary.state[row.original.stateAfter] }}
+            </template>
+            <template #next-cell="{ row }">
+              {{ formatDateTime(row.original.dueAfter, timeZone) }}
+            </template>
+          </UTable>
+        </DictionaryDetailsSection>
       </UCard>
     </template>
   </section>

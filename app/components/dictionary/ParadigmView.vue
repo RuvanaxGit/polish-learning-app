@@ -1,88 +1,94 @@
 <template>
-  <div
+  <DictionaryDetailsSection
     v-if="hasContent"
-    class="space-y-5"
-    data-testid="paradigm"
-    :data-kind="paradigm.kind"
+    :title="t.details.forms"
+    data-testid="details-forms"
   >
-    <p
-      v-if="reflexive"
-      class="text-sm text-muted"
-    >
-      {{ t.dictionary.reflexiveNote }}
-    </p>
-
-    <dl
-      v-if="lines.length > 0"
-      class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"
-    >
-      <template
-        v-for="line in lines"
-        :key="line.key"
-      >
-        <dt class="text-muted">
-          {{ line.label }}
-        </dt>
-        <dd lang="pl">
-          {{ line.forms.map(form => withSie(form)).join(' / ') }}
-        </dd>
-      </template>
-    </dl>
-
-    <DictionaryParadigmTable
-      v-for="table in tables"
-      :key="table.key"
-      :title="table.title"
-      :row-header="table.rowHeader"
-      :columns="table.columns"
-      :rows="table.rows"
-      :reflexive="reflexive"
-    />
-
     <div
-      v-if="paradigm.kind === 'list'"
-      class="relative max-w-full overflow-x-auto rounded-md border border-default"
-      role="region"
-      :aria-label="t.details.forms"
-      tabindex="0"
-      data-testid="paradigm-table"
+      class="space-y-5"
+      data-testid="paradigm"
+      :data-kind="paradigm.kind"
     >
-      <table class="min-w-full text-sm">
-        <thead class="bg-elevated">
-          <tr>
-            <th
-              scope="col"
-              class="px-3 py-2 text-left font-medium text-muted"
+      <p
+        v-if="reflexive"
+        class="text-sm text-muted"
+      >
+        {{ t.dictionary.reflexiveNote }}
+      </p>
+
+      <dl
+        v-if="lines.length > 0"
+        class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"
+      >
+        <template
+          v-for="line in lines"
+          :key="line.key"
+        >
+          <dt class="text-muted">
+            {{ line.label }}
+          </dt>
+          <dd lang="pl">
+            {{ line.forms.map(form => withSie(form)).join(' / ') }}
+          </dd>
+        </template>
+      </dl>
+
+      <DictionaryParadigmTable
+        v-for="table in tables"
+        :key="table.key"
+        :title="table.title"
+        :title-hidden="table.title === t.details.forms"
+        :row-header="table.rowHeader"
+        :columns="table.columns"
+        :rows="table.rows"
+        :reflexive="reflexive"
+      />
+
+      <div
+        v-if="paradigm.kind === 'list'"
+        class="relative max-w-full overflow-x-auto rounded-xl border border-default"
+        role="region"
+        :aria-label="t.details.forms"
+        tabindex="0"
+        data-testid="paradigm-table"
+      >
+        <table class="min-w-full text-sm">
+          <thead class="bg-elevated">
+            <tr>
+              <th
+                scope="col"
+                class="px-3 py-2 text-left font-medium text-muted"
+              >
+                {{ t.details.paradigm.form }}
+              </th>
+              <th
+                scope="col"
+                class="px-3 py-2 text-left font-medium text-muted"
+              >
+                {{ t.details.paradigm.grammar }}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-default">
+            <tr
+              v-for="(entry, index) in paradigm.forms"
+              :key="index"
             >
-              {{ t.details.paradigm.form }}
-            </th>
-            <th
-              scope="col"
-              class="px-3 py-2 text-left font-medium text-muted"
-            >
-              {{ t.details.paradigm.grammar }}
-            </th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-default">
-          <tr
-            v-for="(entry, index) in paradigm.forms"
-            :key="index"
-          >
-            <td
-              class="px-3 py-2 whitespace-nowrap"
-              lang="pl"
-            >
-              {{ entry.form }}
-            </td>
-            <td class="px-3 py-2">
-              {{ tagLabels(t, entry.tags).join(', ') }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              <td
+                class="px-3 py-2 whitespace-nowrap"
+                lang="pl"
+              >
+                {{ entry.form }}
+              </td>
+              <td class="px-3 py-2">
+                {{ tagLabels(t, entry.tags).join(', ') }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
-  </div>
+  </DictionaryDetailsSection>
 </template>
 
 <script setup lang="ts">
@@ -91,7 +97,8 @@ import type { Paradigm } from '#shared/contracts/paradigm';
 import { adjectiveLines, adjectiveTables, nounTables, verbTables } from '~/utils/paradigm-tables';
 import type { ParadigmLine, ParadigmTableData } from '~/utils/paradigm-tables';
 
-// Grammatical forms of a details v2 entry (D-40), rendered from its fixed slots.
+// The "Grammatical forms" section of a details v2 entry (D-40), rendered from
+// its fixed slots. A word without forms has no section.
 const props = defineProps<{ paradigm: Paradigm; lexeme: LexemeSummary }>();
 const t = useUiStrings();
 

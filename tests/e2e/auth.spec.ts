@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { openAccountMenu } from './support/shell';
 import { signInAsNewUser } from './support/session';
 
 async function expectNoHorizontalScroll(page: Page) {
@@ -52,8 +53,7 @@ test.describe('signed in', () => {
 
     await page.goto('/');
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
-    await expect(page.getByTestId('greeting')).toHaveText('Welcome, E2E User');
+    await expect(page.getByRole('heading', { level: 1, name: 'Dzień dobry, E2E User' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
     await expectNoHorizontalScroll(page);
 
@@ -66,14 +66,15 @@ test.describe('signed in', () => {
 
     const response = await page.request.get('/', { maxRedirects: 0 });
     expect(response.status()).toBe(200);
-    expect(await response.text()).toContain('Welcome, E2E User');
+    expect(await response.text()).toContain('Dzień dobry, E2E User');
   });
 
-  test('sign out revokes the session on the server', async ({ page, baseURL }) => {
+  test('sign out revokes the session on the server', async ({ page, baseURL, isMobile }) => {
     await signInAsNewUser(page.request, baseURL ?? '');
     await page.goto('/');
     const cookiesBefore = await page.context().cookies();
 
+    await openAccountMenu(page, isMobile);
     await page.getByTestId('sign-out').click();
     await expect(page).toHaveURL(/\/login$/);
 
